@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Nano Web MMO Demo</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <header class="hero">
+        <div>
+          <p class="eyebrow">Go MMO Runtime Demo</p>
+          <h1>可游玩的框架演示场</h1>
+          <p class="subtitle">
+            这个页面直接跑在当前后端框架之上，用一个浏览器角色把场景 Tick、状态同步、服务层和实例能力串起来。
+          </p>
+        </div>
+        <div class="status-card">
+          <div class="status-row">
+            <span>会话</span>
+            <strong id="session-id">未连接</strong>
+          </div>
+          <div class="status-row">
+            <span>玩家</span>
+            <strong id="player-id">-</strong>
+          </div>
+          <div class="status-row">
+            <span>场景</span>
+            <strong id="scene-id">-</strong>
+          </div>
+          <div class="status-row">
+            <span>生命</span>
+            <strong id="player-hp">-</strong>
+          </div>
+          <div class="status-row">
+            <span>连接</span>
+            <strong id="connection-state">准备中</strong>
+          </div>
+        </div>
+      </header>
+
+      <main class="layout">
+        <section class="stage panel">
+          <div class="panel-head">
+            <h2>主视图</h2>
+            <p>俯视角场景快照</p>
+          </div>
+          <canvas id="scene-canvas" width="720" height="420"></canvas>
+          <div id="hint" class="hint">左键选目标，右键点地移动，`QWER` 放技能，`A` 普攻；方向按钮和方向键保留作调试。</div>
+        </section>
+
+        <section class="controls panel">
+          <div class="panel-head">
+            <h2>操作台</h2>
+            <p>直接驱动运行时 API</p>
+          </div>
+
+          <div class="button-grid">
+            <button data-action="connect">连接</button>
+            <button data-action="reconnect">重连</button>
+            <button data-action="disconnect">断开</button>
+            <button id="revive-btn" data-action="revive">原地复活</button>
+            <button data-action="reward">发奖励</button>
+            <button data-action="broadcast">发广播</button>
+            <button data-action="instance">进入副本</button>
+          </div>
+
+          <div class="move-pad">
+            <button data-move="0,-1">上</button>
+            <div class="move-row">
+              <button data-move="-1,0">左</button>
+              <button data-move="1,0">右</button>
+            </div>
+            <button data-move="0,1">下</button>
+          </div>
+
+          <div class="combat-row">
+            <button class="accent" data-action="attack">普通攻击</button>
+            <button class="accent" data-action="cast">火球术</button>
+          </div>
+
+          <div id="instance-panel" class="instance-panel">
+            <strong>当前玩法：野外热身</strong>
+            <span>先熟悉移动、选怪和火球术，再进入副本挑战。</span>
+          </div>
+
+          <div class="instance-actions">
+            <button class="accent" id="instance-reset-btn" data-action="instance-reset">重置副本</button>
+            <button id="instance-leave-btn" data-action="instance-leave">离开副本</button>
+          </div>
+
+          <div id="target-card" class="target-card">
+            <strong>当前目标：未选中</strong>
+            <span>点击画布里的怪物，或在下方列表中指定攻击目标。</span>
+          </div>
+
+          <label class="broadcast-box">
+            <span>广播内容</span>
+            <input id="broadcast-input" type="text" maxlength="80" value="演示公告：世界事件已触发。" />
+          </label>
+
+          <div class="panel-block">
+            <h3>场景单位</h3>
+            <ul id="actor-list" class="compact-list actor-list"></ul>
+          </div>
+        </section>
+
+        <section class="sidebar">
+          <article class="panel">
+            <div class="panel-head">
+              <h2>玩家服务</h2>
+              <p>背包 / 邮件 / 经济</p>
+            </div>
+            <div class="panel-block">
+              <h3>背包</h3>
+              <ul id="inventory-list" class="compact-list"></ul>
+            </div>
+            <div class="panel-block">
+              <h3>邮件</h3>
+              <ul id="mail-list" class="compact-list"></ul>
+            </div>
+            <div class="panel-block">
+              <h3>经济</h3>
+              <ul id="economy-list" class="compact-list"></ul>
+            </div>
+            <div class="panel-block">
+              <h3>技能</h3>
+              <ul id="skill-list" class="compact-list"></ul>
+            </div>
+          </article>
+
+          <article class="panel">
+            <div class="panel-head">
+              <h2>运行时观测</h2>
+              <p>诊断 / 事件流</p>
+            </div>
+            <div id="diagnostics" class="diagnostics"></div>
+            <div class="panel-block">
+              <h3>实时事件</h3>
+              <ul id="event-list" class="event-list"></ul>
+            </div>
+          </article>
+        </section>
+      </main>
+    </div>
+
+    <script src="/app.js"></script>
+  </body>
+  </html>

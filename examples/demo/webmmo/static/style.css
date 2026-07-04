@@ -1,0 +1,374 @@
+:root {
+  --bg-top: #f0e4cd;
+  --bg-bottom: #d7c0a4;
+  --panel: rgba(32, 44, 43, 0.88);
+  --panel-soft: rgba(46, 60, 58, 0.76);
+  --line: rgba(239, 215, 176, 0.22);
+  --text: #f5eddc;
+  --muted: #d4c7b4;
+  --accent: #e0943c;
+  --accent-2: #88c0a7;
+  --danger: #cf6d55;
+  --shadow: 0 22px 44px rgba(49, 36, 20, 0.18);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  color: var(--text);
+  font-family: "Avenir Next", "PingFang SC", "Hiragino Sans GB", sans-serif;
+  background:
+    radial-gradient(circle at top left, rgba(255, 243, 219, 0.7), transparent 28%),
+    radial-gradient(circle at bottom right, rgba(128, 178, 153, 0.22), transparent 32%),
+    linear-gradient(180deg, var(--bg-top), var(--bg-bottom));
+}
+
+.shell {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+.hero {
+  display: grid;
+  grid-template-columns: 1.5fr minmax(260px, 360px);
+  gap: 18px;
+  align-items: stretch;
+  margin-bottom: 18px;
+}
+
+.eyebrow {
+  margin: 0 0 8px;
+  color: #6d5537;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+h1 {
+  margin: 0;
+  color: #22312f;
+  font-family: "Georgia", "Songti SC", serif;
+  font-size: clamp(34px, 4vw, 56px);
+  line-height: 1;
+}
+
+.subtitle {
+  max-width: 760px;
+  margin: 12px 0 0;
+  color: #4a4237;
+  line-height: 1.6;
+}
+
+.status-card,
+.panel {
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: linear-gradient(180deg, var(--panel), var(--panel-soft));
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(10px);
+}
+
+.status-card {
+  padding: 18px;
+}
+
+.status-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.status-row:last-child {
+  border-bottom: 0;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(280px, 360px) minmax(300px, 420px);
+  gap: 18px;
+}
+
+.panel {
+  padding: 18px;
+}
+
+.panel-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.panel-head h2,
+.panel-block h3 {
+  margin: 0;
+  font-family: "Georgia", "Songti SC", serif;
+}
+
+.panel-head p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.stage {
+  display: flex;
+  flex-direction: column;
+}
+
+#scene-canvas {
+  width: 100%;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: linear-gradient(180deg, #21352f, #162421);
+}
+
+.hint {
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.button-grid,
+.combat-row {
+  display: grid;
+  gap: 10px;
+}
+
+.button-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.combat-row {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 12px;
+}
+
+button,
+input {
+  border: 0;
+  border-radius: 14px;
+  font: inherit;
+}
+
+button {
+  padding: 12px 14px;
+  color: #21170d;
+  font-weight: 700;
+  background: linear-gradient(180deg, #f3cc8c, #dd9d49);
+  cursor: pointer;
+  transition: transform 120ms ease, filter 120ms ease;
+}
+
+button:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.04);
+}
+
+button:active {
+  transform: translateY(1px);
+}
+
+button.accent {
+  color: #0d1816;
+  background: linear-gradient(180deg, #a8dfc5, #75b395);
+}
+
+.move-pad {
+  display: grid;
+  gap: 10px;
+  margin: 18px 0 8px;
+  justify-items: center;
+}
+
+.move-row {
+  display: grid;
+  grid-template-columns: repeat(2, 88px);
+  gap: 12px;
+}
+
+.move-pad button {
+  min-width: 88px;
+}
+
+.broadcast-box {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.target-card {
+  display: grid;
+  gap: 6px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.target-card strong {
+  color: var(--text);
+}
+
+.instance-panel {
+  display: grid;
+  gap: 6px;
+  margin-top: 14px;
+  padding: 14px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(224, 148, 60, 0.18), rgba(255, 255, 255, 0.06));
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.instance-panel strong {
+  color: var(--text);
+}
+
+.instance-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  filter: grayscale(0.25);
+  opacity: 0.6;
+  transform: none;
+}
+
+.broadcast-box span {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.broadcast-box input {
+  width: 100%;
+  padding: 12px 14px;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.sidebar {
+  display: grid;
+  gap: 18px;
+}
+
+.panel-block + .panel-block {
+  margin-top: 16px;
+}
+
+.compact-list,
+.event-list {
+  list-style: none;
+  padding: 0;
+  margin: 10px 0 0;
+}
+
+.compact-list li,
+.event-list li {
+  padding: 9px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  font-size: 13px;
+}
+
+.actor-list li,
+#mail-list li {
+  display: grid;
+  gap: 8px;
+}
+
+.actor-meta,
+.mail-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--muted);
+}
+
+.pill.selected {
+  background: rgba(224, 148, 60, 0.22);
+  color: #ffd498;
+}
+
+.mail-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mini-btn {
+  padding: 8px 10px;
+  font-size: 12px;
+}
+
+.compact-list li + li,
+.event-list li + li {
+  margin-top: 8px;
+}
+
+.diagnostics {
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.diag-chip {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.event-list {
+  max-height: 280px;
+  overflow: auto;
+}
+
+@media (max-width: 1180px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+
+  .hero {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 720px) {
+  .shell {
+    padding: 14px;
+  }
+
+  .button-grid,
+  .combat-row,
+  .instance-actions {
+    grid-template-columns: 1fr;
+  }
+}

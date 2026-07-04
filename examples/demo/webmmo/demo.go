@@ -1,0 +1,577 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"sort"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	nano "github.com/QTTQ/nano-masterai"
+	"github.com/QTTQ/nano-masterai/economy"
+	"github.com/QTTQ/nano-masterai/instances"
+	"github.com/QTTQ/nano-masterai/matchmaking"
+	"github.com/QTTQ/nano-masterai/runtime"
+	"github.com/QTTQ/nano-masterai/skills"
+	"github.com/QTTQ/nano-masterai/world"
+	"github.com/QTTQ/nano-masterai/world/navigation"
+)
+
+const (
+	demoZoneID          = "starter-zone"
+	demoSceneID         = "starter-field"
+	demoInstanceSceneID = "ruins-template"
+	demoTickInterval    = 20 * time.Millisecond
+	demoInstanceBossID  = "ruins-warden"
+)
+
+var demoInstanceVictoryReward = economy.Reward{
+	Currencies: []economy.Currency{
+		{CurrencyID: "gold", Amount: 300},
+	},
+	Items: []nano.ItemStack{
+		nano.NewItemStack("gem", 1),
+	},
+}
+
+// demoServer 负责装配浏览器 Demo 需要的最小运行时环境。
+// 它把世界、会话和后续 HTTP 入口收拢在一个对象里，避免示例代码散落成多处全局状态。
+type demoServer struct {
+	app      *nano.App
+	runtime  *runtime.Runtime
+	ctx      context.Context
+	cancel   context.CancelFunc
+	sessions *sessionHub
+
+	nextSessionID atomic.Uint64
+	nextPlayerID  atomic.Uint64
+}
+
+func mustNewDemoServer(t *testing.T) *demoServer {
+	t.Helper()
+
+	demo, err := newDemoServer()
+	if err != nil {
+		t.Fatalf("new demo server: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = demo.close()
+	})
+	return demo
+}
+
+func newTestDemo(t *testing.T) *demoServer {
+	t.Helper()
+	return mustNewDemoServer(t)
+}
+
+func newDemoServer() (*demoServer, error) {
+	ctx, cancel := context.WithCancel(context.Background())
+	app := nano.New(nano.Config{})
+	if err := app.Start(ctx); err != nil {
+		cancel()
+		return nil, err
+	}
+
+	demo := &demoServer{
+		app:      app,
+		runtime:  app.Runtime(),
+		ctx:      ctx,
+		cancel:   cancel,
+		sessions: newSessionHub(),
+	}
+	if err := demo.bootstrapWorld(ctx); err != nil {
+		_ = app.Stop(context.Background())
+		cancel()
+		return nil, err
+	}
+	return demo, nil
+}
+
+func (d *demoServer) close() error {
+	if d == nil {
+		return nil
+	}
+	if d.cancel != nil {
+		d.cancel()
+	}
+	if d.app != nil {
+		return d.app.Stop(context.Background())
+	}
+	return nil
+}
+
+func (d *demoServer) bootstrapWorld(ctx context.Context) error {
+	field := nano.NewScene(demoSceneID, demoTickInterval)
+	fieldDriver := newDemoMonsterDriver(true)
+	seedDemoMonsters(field, fieldDriver.spawns)
+	field.AddDriver(fieldDriver)
+	field.AddDriver(world.NewNavigationChaseDriver(world.NavigationChaseDriverConfig{
+		OwnerKind:              world.ActorKindMonster,
+		TargetKind:             world.ActorKindPlayer,
+		MaxDistance:            14,
+		LeashDistance:          6,
+		ReturnToSpawn:          true,
+		ClearThreatOnDisengage: true,
+	}))
+	field.SetAOIRadius(12)
+	field.SetNavigationGrid(demoNavigationGridForScene(demoSceneID))
+	if err := field.Start(ctx); err != nil {
+		return err
+	}
+
+	template := nano.NewScene(demoInstanceSceneID, demoTickInterval)
+	templateDriver := newDemoMonsterDriver(false)
+	seedDemoMonsters(template, templateDriver.spawns)
+	template.AddDriver(templateDriver)
+	template.AddDriver(world.NewNavigationChaseDriver(world.NavigationChaseDriverConfig{
+		OwnerKind:              world.ActorKindMonster,
+		TargetKind:             world.ActorKindPlayer,
+		MaxDistance:            14,
+		LeashDistance:          6,
+		ReturnToSpawn:          true,
+		ClearThreatOnDisengage: true,
+	}))
+	template.SetAOIRadius(12)
+	template.SetNavigationGrid(demoNavigationGridForScene(demoInstanceSceneID))
+	if err := template.Start(ctx); err != nil {
+		return err
+	}
+
+	zone := nano.NewZone(demoZoneID)
+	zone.AddScene(field)
+	zone.AddScene(template)
+	d.runtime.World().AddZone(zone)
+	return nil
+}
+
+func demoNavigationGridForScene(sceneID string) navigation.GridMap {
+	switch sceneID {
+	case demoInstanceSceneID:
+		return navigation.NewGridMap(16, 10, []navigation.Coord{
+			{X: 9, Y: 2},
+			{X: 9, Y: 3},
+			{X: 9, Y: 4},
+			{X: 10, Y: 4},
+			{X: 11, Y: 4},
+		})
+	default:
+		return navigation.NewGridMap(16, 10, []navigation.Coord{
+			{X: 10, Y: 2},
+			{X: 10, Y: 3},
+			{X: 10, Y: 4},
+			{X: 11, Y: 4},
+			{X: 12, Y: 4},
+		})
+	}
+}
+
+func (d *demoServer) connectDemoPlayer() (browserSessionView, demoState, error) {
+	playerID := fmt.Sprintf("hero-%d", d.nextPlayerID.Add(1))
+	session := d.newSession(playerID)
+	if _, err := d.runtime.ConnectPlayer(session.connection(), playerID, demoZoneID, demoSceneID); err != nil {
+		return browserSessionView{}, demoState{}, err
+	}
+	d.setupDemoPlayer(playerID)
+	time.Sleep(40 * time.Millisecond)
+
+	state, err := d.buildState(session.SessionID)
+	if err != nil {
+		return browserSessionView{}, demoState{}, err
+	}
+	return session.view(), state, nil
+}
+
+func (d *demoServer) reconnectDemoPlayer(sessionID string) (browserSessionView, demoState, error) {
+	session, err := d.sessions.session(sessionID)
+	if err != nil {
+		return browserSessionView{}, demoState{}, err
+	}
+	if _, err := d.runtime.ReconnectPlayer(session.connection(), session.PlayerID); err != nil {
+		return browserSessionView{}, demoState{}, err
+	}
+	time.Sleep(30 * time.Millisecond)
+
+	state, err := d.buildState(sessionID)
+	if err != nil {
+		return browserSessionView{}, demoState{}, err
+	}
+	return session.view(), state, nil
+}
+
+func (d *demoServer) resumeDemoSession(sessionID string) (browserSessionView, demoState, error) {
+	session, err := d.sessions.session(sessionID)
+	if err != nil {
+		return browserSessionView{}, demoState{}, err
+	}
+
+	playerCtx := d.runtime.Player(session.PlayerID)
+	if playerCtx == nil {
+		return browserSessionView{}, demoState{}, errSessionNotFound
+	}
+	if playerCtx.ConnectionID() == "" {
+		return d.reconnectDemoPlayer(sessionID)
+	}
+
+	state, err := d.buildState(sessionID)
+	if err != nil {
+		return browserSessionView{}, demoState{}, err
+	}
+	return session.view(), state, nil
+}
+
+func (d *demoServer) newSession(playerID string) *browserSession {
+	sessionID := fmt.Sprintf("session-%d", d.nextSessionID.Add(1))
+	return d.sessions.create(sessionID, playerID)
+}
+
+func (d *demoServer) sessionEvents(sessionID string) [][]byte {
+	session, err := d.sessions.session(sessionID)
+	if err != nil {
+		return nil
+	}
+	return session.events()
+}
+
+func (d *demoServer) buildState(sessionID string) (demoState, error) {
+	session, err := d.sessions.session(sessionID)
+	if err != nil {
+		return demoState{}, err
+	}
+	playerCtx := d.runtime.Player(session.PlayerID)
+	if playerCtx == nil {
+		return demoState{}, fmt.Errorf("player %s not found", session.PlayerID)
+	}
+	if err := d.syncDemoInstanceProgress(session.PlayerID); err != nil {
+		return demoState{}, err
+	}
+	zoneID, sceneID := playerCtx.Location()
+	snapshot, err := d.runtime.SceneSnapshot(zoneID, sceneID)
+	if err != nil {
+		return demoState{}, err
+	}
+	sort.Slice(snapshot.Actors, func(i, j int) bool {
+		return snapshot.Actors[i].ActorID < snapshot.Actors[j].ActorID
+	})
+	return demoState{
+		Session:      session.view(),
+		Player:       demoPlayerView{PlayerID: session.PlayerID, ZoneID: zoneID, SceneID: sceneID},
+		Scene:        snapshot,
+		Instance:     d.buildInstanceView(session.PlayerID),
+		Inventory:    d.runtime.Inventory().Snapshot(session.PlayerID),
+		Mailbox:      d.runtime.Mail().List(session.PlayerID, nano.MailInboxQuery{}),
+		Stats:        d.runtime.Stats().Snapshot(session.PlayerID),
+		Skills:       d.runtime.Skills().Snapshot(session.PlayerID),
+		Buffs:        d.runtime.Buffs().Snapshot(session.PlayerID),
+		Economy:      d.runtime.Economy().Snapshot(session.PlayerID),
+		Quests:       d.runtime.Quests().Snapshot(session.PlayerID),
+		Achievements: d.runtime.Achievements().Snapshot(session.PlayerID),
+		Diagnostics:  d.runtime.Diagnostics(),
+		Events:       session.eventsJSON(),
+	}, nil
+}
+
+func (d *demoServer) nearestMonster(playerID string) *world.SceneActor {
+	playerCtx := d.runtime.Player(playerID)
+	if playerCtx == nil {
+		return nil
+	}
+	zoneID, sceneID := playerCtx.Location()
+	scene := d.runtime.World().Scene(zoneID, sceneID)
+	if scene == nil {
+		return nil
+	}
+	return scene.FindNearestActor(playerID, nano.ActorKindMonster, 20)
+}
+
+func (d *demoServer) sceneActor(playerID, actorID string) *world.SceneActor {
+	if actorID == "" {
+		return nil
+	}
+	playerCtx := d.runtime.Player(playerID)
+	if playerCtx == nil {
+		return nil
+	}
+	zoneID, sceneID := playerCtx.Location()
+	scene := d.runtime.World().Scene(zoneID, sceneID)
+	if scene == nil {
+		return nil
+	}
+	return scene.Actor(actorID)
+}
+
+func (d *demoServer) buildInstanceView(playerID string) *demoInstanceView {
+	instance, progress, ok := d.instanceForPlayer(playerID)
+	if !ok {
+		return nil
+	}
+	return &demoInstanceView{
+		InstanceID:      instance.ID,
+		SceneTemplateID: instance.SceneTemplateID,
+		SceneID:         instance.SceneID,
+		Status:          progress.Status,
+		CurrentWave:     progress.CurrentWave,
+		TotalWaves:      progress.TotalWaves,
+		BossID:          progress.BossID,
+		Objective:       demoInstanceObjective(progress),
+		RewardPreview:   demoInstanceRewardPreview(progress),
+		CanReset:        progress.Status == instances.StatusDefeat,
+		CanLeave:        true,
+	}
+}
+
+func (d *demoServer) instanceForPlayer(playerID string) (matchmaking.Instance, instances.Progress, bool) {
+	playerCtx := d.runtime.Player(playerID)
+	if playerCtx == nil {
+		return matchmaking.Instance{}, instances.Progress{}, false
+	}
+	zoneID, sceneID := playerCtx.Location()
+	return d.instanceByScene(zoneID, sceneID)
+}
+
+func (d *demoServer) instanceByScene(zoneID, sceneID string) (matchmaking.Instance, instances.Progress, bool) {
+	for _, instance := range d.runtime.Matchmaking().ExportSnapshot().Instances {
+		if instance.ZoneID != zoneID || instance.SceneID != sceneID || instance.SceneTemplateID != demoInstanceSceneID {
+			continue
+		}
+		progress, ok := d.runtime.Instances().Snapshot(instance.ID)
+		if !ok {
+			continue
+		}
+		return instance, progress, true
+	}
+	return matchmaking.Instance{}, instances.Progress{}, false
+}
+
+func (d *demoServer) syncDemoInstanceProgress(playerID string) error {
+	instance, progress, ok := d.instanceForPlayer(playerID)
+	if !ok {
+		return nil
+	}
+	if progress.Status != instances.StatusActive {
+		return nil
+	}
+	scene := d.runtime.World().Scene(instance.ZoneID, instance.SceneID)
+	if scene == nil {
+		return nil
+	}
+
+	if !d.sceneHasAlivePlayer(instance.ZoneID, instance.SceneID) {
+		progress, err := d.runtime.FailInstanceEncounter(instance.ID, "party_wipe")
+		if err != nil {
+			return err
+		}
+		if progress.Status == instances.StatusDefeat {
+			_, err = d.runtime.BroadcastInstanceResult(instance.ID)
+			return err
+		}
+		return nil
+	}
+
+	if progress.CurrentWave < progress.TotalWaves {
+		if d.sceneHasAliveMonster(instance.ZoneID, instance.SceneID) {
+			return nil
+		}
+		progress, err := d.runtime.AdvanceInstanceWave(instance.ID)
+		if err != nil {
+			return err
+		}
+		if progress.CurrentWave == progress.TotalWaves {
+			d.spawnDemoInstanceBoss(instance.ZoneID, instance.SceneID)
+		}
+		return nil
+	}
+
+	if progress.BossID == "" {
+		return nil
+	}
+	if boss := scene.Actor(progress.BossID); boss == nil {
+		d.spawnDemoInstanceBoss(instance.ZoneID, instance.SceneID)
+		return nil
+	}
+	if d.sceneActorAlive(instance.ZoneID, instance.SceneID, progress.BossID) {
+		return nil
+	}
+	progress, err := d.runtime.CompleteInstanceBoss(instance.ID, progress.BossID, demoInstanceVictoryReward)
+	if err != nil {
+		return err
+	}
+	if progress.Status == instances.StatusVictory {
+		_, err = d.runtime.BroadcastInstanceResult(instance.ID)
+		return err
+	}
+	return nil
+}
+
+func (d *demoServer) sceneHasAliveMonster(zoneID, sceneID string) bool {
+	scene := d.runtime.World().Scene(zoneID, sceneID)
+	if scene == nil {
+		return false
+	}
+	for _, actor := range scene.Snapshot().Actors {
+		if actor.Kind == world.ActorKindMonster && actor.Alive {
+			return true
+		}
+	}
+	return false
+}
+
+func (d *demoServer) sceneHasAlivePlayer(zoneID, sceneID string) bool {
+	scene := d.runtime.World().Scene(zoneID, sceneID)
+	if scene == nil {
+		return false
+	}
+	for _, actor := range scene.Snapshot().Actors {
+		if actor.Kind == world.ActorKindPlayer && actor.Alive {
+			return true
+		}
+	}
+	return false
+}
+
+func (d *demoServer) sceneActorAlive(zoneID, sceneID, actorID string) bool {
+	scene := d.runtime.World().Scene(zoneID, sceneID)
+	if scene == nil {
+		return false
+	}
+	actor := scene.Actor(actorID)
+	return actor != nil && actor.Alive()
+}
+
+func (d *demoServer) spawnDemoInstanceBoss(zoneID, sceneID string) {
+	scene := d.runtime.World().Scene(zoneID, sceneID)
+	if scene == nil || scene.Actor(demoInstanceBossID) != nil {
+		return
+	}
+	scene.Enter(nano.NewMonster(demoInstanceBossID, 11, 3, 90))
+}
+
+func (d *demoServer) setupDemoPlayer(playerID string) {
+	d.runtime.Skills().SetDefinition("fireball", nano.SkillDefinition{
+		SkillID:        "fireball",
+		Cooldown:       800 * time.Millisecond,
+		SharedCooldown: 250 * time.Millisecond,
+		TargetKind:     skills.TargetKindMonster,
+		TargetRelation: skills.TargetRelationAny,
+	})
+	_ = d.runtime.Skills().Learn(playerID, "fireball", 1)
+	_ = d.runtime.Skills().Equip(playerID, 1, "fireball")
+}
+
+type demoMonsterSpawn struct {
+	ID    string
+	X     int
+	Y     int
+	MaxHP int
+}
+
+type demoMonsterDriver struct {
+	spawns       []demoMonsterSpawn
+	respawnAt    map[string]time.Time
+	nextAttackAt map[string]time.Time
+	respawnWait  time.Duration
+	respawn      bool
+	attackRange  int
+	attackPower  int
+	attackEvery  time.Duration
+}
+
+func newDemoMonsterDriver(respawn bool) *demoMonsterDriver {
+	return &demoMonsterDriver{
+		spawns: []demoMonsterSpawn{
+			{ID: "slime-1", X: 6, Y: 2, MaxHP: 40},
+			{ID: "slime-2", X: 9, Y: 1, MaxHP: 34},
+			{ID: "slime-3", X: 7, Y: 5, MaxHP: 28},
+		},
+		respawnAt:    map[string]time.Time{},
+		nextAttackAt: map[string]time.Time{},
+		respawnWait:  1200 * time.Millisecond,
+		respawn:      respawn,
+		attackRange:  1,
+		attackPower:  8,
+		attackEvery:  650 * time.Millisecond,
+	}
+}
+
+func seedDemoMonsters(scene *nano.Scene, spawns []demoMonsterSpawn) {
+	for _, spawn := range spawns {
+		scene.Enter(nano.NewMonster(spawn.ID, spawn.X, spawn.Y, spawn.MaxHP))
+	}
+}
+
+// Tick 让演示怪物自动出生并在近战范围内自动攻击。
+// 追击移动本身交给通用导航驱动处理，这里只保留演示副本需要的 respawn 与攻击脚本。
+func (d *demoMonsterDriver) Tick(scene *nano.Scene) {
+	now := time.Now()
+	for _, spawn := range d.spawns {
+		monster := scene.Actor(spawn.ID)
+		switch {
+		case monster == nil:
+			if d.respawn && (func() bool {
+				due := d.respawnAt[spawn.ID]
+				return due.IsZero() || !now.Before(due)
+			})() {
+				scene.Enter(nano.NewMonster(spawn.ID, spawn.X, spawn.Y, spawn.MaxHP))
+				delete(d.respawnAt, spawn.ID)
+			}
+			delete(d.nextAttackAt, spawn.ID)
+			continue
+		case !monster.Alive():
+			if d.respawn {
+				if _, exists := d.respawnAt[spawn.ID]; !exists {
+					d.respawnAt[spawn.ID] = now.Add(d.respawnWait)
+				}
+			}
+			delete(d.nextAttackAt, spawn.ID)
+			continue
+		}
+
+		target := scene.FindNearestActor(spawn.ID, nano.ActorKindPlayer, 14)
+		if target == nil || !target.Alive() {
+			continue
+		}
+
+		mx, my := monster.Position()
+		tx, ty := target.Position()
+		distance := abs(tx-mx) + abs(ty-my)
+		if distance <= d.attackRange {
+			if due := d.nextAttackAt[spawn.ID]; !due.IsZero() && now.Before(due) {
+				continue
+			}
+			d.nextAttackAt[spawn.ID] = now.Add(d.attackEvery)
+			scene.EnqueueAttack(spawn.ID, world.AttackCommand{
+				TargetID: target.ID(),
+				Damage:   d.attackPower,
+			})
+			continue
+		}
+	}
+}
+
+func demoInstanceObjective(progress instances.Progress) string {
+	switch progress.Status {
+	case instances.StatusVictory:
+		return "副本已通关，带着奖励返回野外。"
+	case instances.StatusDefeat:
+		return "挑战失败，重置后重新开打。"
+	}
+	if progress.CurrentWave >= progress.TotalWaves {
+		return "击败守关 Boss，结束这次遗迹挑战。"
+	}
+	return "清空当前波次的怪物，推进到下一阶段。"
+}
+
+func demoInstanceRewardPreview(progress instances.Progress) []string {
+	if progress.Status == instances.StatusVictory {
+		return []string{"gold x300", "gem x1"}
+	}
+	return []string{"gold x300", "gem x1"}
+}
+
+func abs(v int) int {
+	if v < 0 {
+		return -v
+	}
+	return v
+}
