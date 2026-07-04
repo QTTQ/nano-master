@@ -1,6 +1,6 @@
 package runtime
 
-import "github.com/QTTQ/nano-masterai/economy"
+import "github.com/QTTQ/nano-master/economy"
 
 // AchievementProgress 表示一次成就进度推进请求。
 type AchievementProgress struct {

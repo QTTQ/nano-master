@@ -6,12 +6,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/QTTQ/nano-masterai/connection"
-	rt "github.com/QTTQ/nano-masterai/runtime"
-	"github.com/QTTQ/nano-masterai/skills"
-	"github.com/QTTQ/nano-masterai/social"
-	"github.com/QTTQ/nano-masterai/stats"
-	"github.com/QTTQ/nano-masterai/world"
+	"github.com/QTTQ/nano-master/connection"
+	rt "github.com/QTTQ/nano-master/runtime"
+	"github.com/QTTQ/nano-master/skills"
+	"github.com/QTTQ/nano-master/social"
+	"github.com/QTTQ/nano-master/stats"
+	"github.com/QTTQ/nano-master/world"
 )
 
 func TestResolveCombatFormulaBucketsAppliesStablePhaseOrder(t *testing.T) {

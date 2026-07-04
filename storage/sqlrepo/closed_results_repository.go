@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/QTTQ/nano-masterai/auction"
-	rt "github.com/QTTQ/nano-masterai/runtime"
-	"github.com/QTTQ/nano-masterai/trade"
+	"github.com/QTTQ/nano-master/auction"
+	rt "github.com/QTTQ/nano-master/runtime"
+	"github.com/QTTQ/nano-master/trade"
 )
 
 // TradeArchiveRepository 提供基于 database/sql 的交易关闭归档仓储样板。

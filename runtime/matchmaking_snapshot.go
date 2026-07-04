@@ -3,7 +3,7 @@ package runtime
 import (
 	"time"
 
-	"github.com/QTTQ/nano-masterai/matchmaking"
+	"github.com/QTTQ/nano-master/matchmaking"
 )
 
 // MatchmakingRepository 定义匹配运行时快照的仓储替换点。

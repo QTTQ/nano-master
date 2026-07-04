@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/QTTQ/nano-masterai/world"
+	"github.com/QTTQ/nano-master/world"
 )
 
 type httpTestDemo struct {

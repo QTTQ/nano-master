@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/QTTQ/nano-masterai/auction"
-	"github.com/QTTQ/nano-masterai/economy"
-	"github.com/QTTQ/nano-masterai/inventory"
-	rt "github.com/QTTQ/nano-masterai/runtime"
-	"github.com/QTTQ/nano-masterai/storage/jsonrepo"
-	"github.com/QTTQ/nano-masterai/trade"
+	"github.com/QTTQ/nano-master/auction"
+	"github.com/QTTQ/nano-master/economy"
+	"github.com/QTTQ/nano-master/inventory"
+	rt "github.com/QTTQ/nano-master/runtime"
+	"github.com/QTTQ/nano-master/storage/jsonrepo"
+	"github.com/QTTQ/nano-master/trade"
 )
 
 type runtimeTradeArchiveRepositoryStub struct {

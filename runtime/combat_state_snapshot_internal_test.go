@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/QTTQ/nano-masterai/world"
+	"github.com/QTTQ/nano-master/world"
 )
 
 func TestSelectCombatAttackObservationReasonUsesExplicitPriority(t *testing.T) {

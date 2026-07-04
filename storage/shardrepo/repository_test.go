@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	rt "github.com/QTTQ/nano-masterai/runtime"
-	"github.com/QTTQ/nano-masterai/storage/shardrepo"
+	rt "github.com/QTTQ/nano-master/runtime"
+	"github.com/QTTQ/nano-master/storage/shardrepo"
 )
 
 type shardSnapshotRepositoryStub struct {

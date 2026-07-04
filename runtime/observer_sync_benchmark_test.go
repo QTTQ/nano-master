@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/QTTQ/nano-masterai/world"
-	"github.com/QTTQ/nano-masterai/world/swarm"
+	"github.com/QTTQ/nano-master/world"
+	"github.com/QTTQ/nano-master/world/swarm"
 )
 
 func BenchmarkSceneSyncCollector100Players1000Swarms(b *testing.B) {

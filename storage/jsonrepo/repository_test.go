@@ -5,14 +5,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/QTTQ/nano-masterai/auction"
-	"github.com/QTTQ/nano-masterai/inventory"
-	"github.com/QTTQ/nano-masterai/mail"
-	rt "github.com/QTTQ/nano-masterai/runtime"
-	"github.com/QTTQ/nano-masterai/skills"
-	"github.com/QTTQ/nano-masterai/stats"
-	"github.com/QTTQ/nano-masterai/storage/jsonrepo"
-	"github.com/QTTQ/nano-masterai/trade"
+	"github.com/QTTQ/nano-master/auction"
+	"github.com/QTTQ/nano-master/inventory"
+	"github.com/QTTQ/nano-master/mail"
+	rt "github.com/QTTQ/nano-master/runtime"
+	"github.com/QTTQ/nano-master/skills"
+	"github.com/QTTQ/nano-master/stats"
+	"github.com/QTTQ/nano-master/storage/jsonrepo"
+	"github.com/QTTQ/nano-master/trade"
 )
 
 func TestInventoryRepositorySavesAndLoadsSnapshot(t *testing.T) {

@@ -3,7 +3,7 @@ package guild_test
 import (
 	"testing"
 
-	"github.com/QTTQ/nano-masterai/guild"
+	"github.com/QTTQ/nano-master/guild"
 )
 
 func TestServiceCreateGuildAndManageMembers(t *testing.T) {

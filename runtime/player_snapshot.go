@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/QTTQ/nano-masterai/inventory"
-	"github.com/QTTQ/nano-masterai/stats"
+	"github.com/QTTQ/nano-master/inventory"
+	"github.com/QTTQ/nano-master/stats"
 )
 
 var (

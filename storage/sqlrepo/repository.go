@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 
-	rt "github.com/QTTQ/nano-masterai/runtime"
+	rt "github.com/QTTQ/nano-master/runtime"
 )
 
 // PlayerSnapshotRepository 提供基于 database/sql 的玩家聚合仓储样板。

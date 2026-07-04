@@ -3,8 +3,8 @@ package runtime
 import (
 	"strings"
 
-	"github.com/QTTQ/nano-masterai/matchmaking"
-	"github.com/QTTQ/nano-masterai/world"
+	"github.com/QTTQ/nano-master/matchmaking"
+	"github.com/QTTQ/nano-master/world"
 )
 
 // InstanceResetPlayerPlacementMode 表示副本重置后玩家回位时采用的策略。

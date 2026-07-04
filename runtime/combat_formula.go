@@ -1,6 +1,6 @@
 package runtime
 
-import "github.com/QTTQ/nano-masterai/world"
+import "github.com/QTTQ/nano-master/world"
 
 const (
 	// CombatFormulaContextDefault 表示未命中特定战斗上下文时使用的默认公式档。

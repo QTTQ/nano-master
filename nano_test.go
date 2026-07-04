@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/QTTQ/nano-masterai"
-	"github.com/QTTQ/nano-masterai/gm"
-	"github.com/QTTQ/nano-masterai/runtime"
+	"github.com/QTTQ/nano-master"
+	"github.com/QTTQ/nano-master/gm"
+	"github.com/QTTQ/nano-master/runtime"
 )
 
 func TestNewCreatesStartableApp(t *testing.T) {

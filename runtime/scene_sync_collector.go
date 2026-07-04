@@ -3,8 +3,8 @@ package runtime
 import (
 	"sync"
 
-	"github.com/QTTQ/nano-masterai/world"
-	"github.com/QTTQ/nano-masterai/world/swarm"
+	"github.com/QTTQ/nano-master/world"
+	"github.com/QTTQ/nano-master/world/swarm"
 )
 
 const defaultSceneSyncEventLimit = 32

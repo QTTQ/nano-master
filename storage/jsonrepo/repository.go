@@ -12,13 +12,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/QTTQ/nano-masterai/auction"
-	"github.com/QTTQ/nano-masterai/inventory"
-	"github.com/QTTQ/nano-masterai/mail"
-	rt "github.com/QTTQ/nano-masterai/runtime"
-	"github.com/QTTQ/nano-masterai/skills"
-	"github.com/QTTQ/nano-masterai/stats"
-	"github.com/QTTQ/nano-masterai/trade"
+	"github.com/QTTQ/nano-master/auction"
+	"github.com/QTTQ/nano-master/inventory"
+	"github.com/QTTQ/nano-master/mail"
+	rt "github.com/QTTQ/nano-master/runtime"
+	"github.com/QTTQ/nano-master/skills"
+	"github.com/QTTQ/nano-master/stats"
+	"github.com/QTTQ/nano-master/trade"
 )
 
 // InventoryRepository 提供基于 JSON 文件的背包仓储样板。

@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/QTTQ/nano-masterai/player"
-	"github.com/QTTQ/nano-masterai/world"
+	"github.com/QTTQ/nano-master/player"
+	"github.com/QTTQ/nano-master/world"
 )
 
 // StateSyncMode 表示一次同步确认的处理模式。

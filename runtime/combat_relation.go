@@ -3,9 +3,9 @@ package runtime
 import (
 	"errors"
 
-	"github.com/QTTQ/nano-masterai/guild"
-	"github.com/QTTQ/nano-masterai/social"
-	"github.com/QTTQ/nano-masterai/world"
+	"github.com/QTTQ/nano-master/guild"
+	"github.com/QTTQ/nano-master/social"
+	"github.com/QTTQ/nano-master/world"
 )
 
 // CombatRelationReason 表示一次战斗关系裁定的结果原因。

@@ -7,8 +7,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/QTTQ/nano-masterai/economy"
-	"github.com/QTTQ/nano-masterai/inventory"
+	"github.com/QTTQ/nano-master/economy"
+	"github.com/QTTQ/nano-master/inventory"
 )
 
 var (

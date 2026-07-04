@@ -3,7 +3,7 @@ package quests_test
 import (
 	"testing"
 
-	"github.com/QTTQ/nano-masterai/quests"
+	"github.com/QTTQ/nano-master/quests"
 )
 
 func TestServiceAcceptAdvanceAndSnapshotQuests(t *testing.T) {

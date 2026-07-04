@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/QTTQ/nano-masterai/world"
-	"github.com/QTTQ/nano-masterai/world/swarm"
+	"github.com/QTTQ/nano-master/world"
+	"github.com/QTTQ/nano-master/world/swarm"
 )
 
 type instanceSceneBlueprint struct {

@@ -3,7 +3,7 @@ package world
 import (
 	"sort"
 
-	"github.com/QTTQ/nano-masterai/world/swarm"
+	"github.com/QTTQ/nano-master/world/swarm"
 )
 
 const swarmCombatEffectID = "swarm_attack"

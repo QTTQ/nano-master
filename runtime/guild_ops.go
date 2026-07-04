@@ -1,6 +1,6 @@
 package runtime
 
-import "github.com/QTTQ/nano-masterai/guild"
+import "github.com/QTTQ/nano-master/guild"
 
 // CreateGuild 创建一个基础公会。
 func (r *Runtime) CreateGuild(name, leaderID string, memberIDs ...string) (guild.Guild, error) {

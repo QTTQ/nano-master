@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/QTTQ/nano-masterai/player"
-	"github.com/QTTQ/nano-masterai/world"
+	"github.com/QTTQ/nano-master/player"
+	"github.com/QTTQ/nano-master/world"
 )
 
 func TestSceneTracksActorsNotRawPlayers(t *testing.T) {

@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/QTTQ/nano-masterai/connection"
+	"github.com/QTTQ/nano-master/connection"
 )
 
 var (

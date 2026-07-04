@@ -3,7 +3,7 @@ package runtime
 import (
 	"errors"
 
-	"github.com/QTTQ/nano-masterai/world"
+	"github.com/QTTQ/nano-master/world"
 )
 
 // InstallSceneSwarmCombatDriver 为指定场景显式安装轻量怪群战斗驱动。

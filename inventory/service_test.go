@@ -3,7 +3,7 @@ package inventory_test
 import (
 	"testing"
 
-	"github.com/QTTQ/nano-masterai/inventory"
+	"github.com/QTTQ/nano-master/inventory"
 )
 
 type inventoryStubRepository struct {

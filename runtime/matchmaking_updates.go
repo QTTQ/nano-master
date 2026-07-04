@@ -4,8 +4,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/QTTQ/nano-masterai/matchmaking"
-	"github.com/QTTQ/nano-masterai/player"
+	"github.com/QTTQ/nano-master/matchmaking"
+	"github.com/QTTQ/nano-master/player"
 )
 
 const (

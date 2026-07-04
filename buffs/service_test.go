@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/QTTQ/nano-masterai/buffs"
+	"github.com/QTTQ/nano-master/buffs"
 )
 
 func TestServiceAddRemoveAndSnapshotBuffs(t *testing.T) {

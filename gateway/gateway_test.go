@@ -4,9 +4,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/QTTQ/nano-masterai/connection"
-	"github.com/QTTQ/nano-masterai/gateway"
-	"github.com/QTTQ/nano-masterai/world"
+	"github.com/QTTQ/nano-master/connection"
+	"github.com/QTTQ/nano-master/gateway"
+	"github.com/QTTQ/nano-master/world"
 )
 
 func TestGatewayBindsConnectionAndCreatesSceneActor(t *testing.T) {

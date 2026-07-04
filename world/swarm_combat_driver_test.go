@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/QTTQ/nano-masterai/player"
-	"github.com/QTTQ/nano-masterai/world/swarm"
+	"github.com/QTTQ/nano-master/player"
+	"github.com/QTTQ/nano-master/world/swarm"
 )
 
 func TestSwarmCombatDriverSelectsNearestPlayerAndAppliesDamage(t *testing.T) {

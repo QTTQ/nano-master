@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/QTTQ/nano-masterai/auction"
-	"github.com/QTTQ/nano-masterai/economy"
-	"github.com/QTTQ/nano-masterai/inventory"
+	"github.com/QTTQ/nano-master/auction"
+	"github.com/QTTQ/nano-master/economy"
+	"github.com/QTTQ/nano-master/inventory"
 )
 
 type auctionListingStoreStub struct {

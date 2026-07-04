@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/QTTQ/nano-masterai/buffs"
-	"github.com/QTTQ/nano-masterai/world"
+	"github.com/QTTQ/nano-master/buffs"
+	"github.com/QTTQ/nano-master/world"
 )
 
 // CombatStage 表示玩家当前所处的统一战斗阶段。

@@ -3,7 +3,7 @@ package runtime
 import (
 	"errors"
 
-	"github.com/QTTQ/nano-masterai/world/swarm"
+	"github.com/QTTQ/nano-master/world/swarm"
 )
 
 // RegisterSceneSwarm 向指定场景注册一个 scene-owned 轻量怪群。

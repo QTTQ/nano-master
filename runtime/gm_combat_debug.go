@@ -5,7 +5,7 @@ import (
 	"errors"
 	"strconv"
 
-	"github.com/QTTQ/nano-masterai/gm"
+	"github.com/QTTQ/nano-master/gm"
 )
 
 const (

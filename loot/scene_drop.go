@@ -3,7 +3,7 @@ package loot
 import (
 	"time"
 
-	"github.com/QTTQ/nano-masterai/economy"
+	"github.com/QTTQ/nano-master/economy"
 )
 
 // SceneDropStatus 表示一个场景掉落当前所处的生命周期阶段。

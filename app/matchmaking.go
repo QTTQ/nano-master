@@ -1,8 +1,8 @@
 package app
 
 import (
-	"github.com/QTTQ/nano-masterai/matchmaking"
-	rt "github.com/QTTQ/nano-masterai/runtime"
+	"github.com/QTTQ/nano-master/matchmaking"
+	rt "github.com/QTTQ/nano-master/runtime"
 )
 
 // SetMatchQueueGroup 为一个主匹配队列配置可共同撮合的兼容队列。

@@ -3,7 +3,7 @@ package player
 import (
 	"sync"
 
-	"github.com/QTTQ/nano-masterai/connection"
+	"github.com/QTTQ/nano-master/connection"
 )
 
 // Context 保存玩家跨场景、跨连接的稳定上下文。

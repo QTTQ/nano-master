@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/QTTQ/nano-masterai/auction"
-	rt "github.com/QTTQ/nano-masterai/runtime"
-	"github.com/QTTQ/nano-masterai/storage/sqlrepo"
-	"github.com/QTTQ/nano-masterai/trade"
+	"github.com/QTTQ/nano-master/auction"
+	rt "github.com/QTTQ/nano-master/runtime"
+	"github.com/QTTQ/nano-master/storage/sqlrepo"
+	"github.com/QTTQ/nano-master/trade"
 	_ "modernc.org/sqlite"
 )
 

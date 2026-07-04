@@ -3,8 +3,8 @@ package economy_test
 import (
 	"testing"
 
-	"github.com/QTTQ/nano-masterai/economy"
-	"github.com/QTTQ/nano-masterai/inventory"
+	"github.com/QTTQ/nano-master/economy"
+	"github.com/QTTQ/nano-master/inventory"
 )
 
 func TestServiceGrantCurrencyApplyRewardAndSnapshot(t *testing.T) {

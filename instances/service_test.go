@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/QTTQ/nano-masterai/economy"
-	"github.com/QTTQ/nano-masterai/instances"
+	"github.com/QTTQ/nano-master/economy"
+	"github.com/QTTQ/nano-master/instances"
 )
 
 func TestServiceAdvancesWaveAndCompletesBoss(t *testing.T) {

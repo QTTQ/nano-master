@@ -1,4 +1,4 @@
-module github.com/QTTQ/nano-masterai
+module github.com/QTTQ/nano-master
 
 go 1.25.0
 

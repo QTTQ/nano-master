@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/QTTQ/nano-masterai/player"
-	"github.com/QTTQ/nano-masterai/world"
-	"github.com/QTTQ/nano-masterai/world/navigation"
-	"github.com/QTTQ/nano-masterai/world/swarm"
+	"github.com/QTTQ/nano-master/player"
+	"github.com/QTTQ/nano-master/world"
+	"github.com/QTTQ/nano-master/world/navigation"
+	"github.com/QTTQ/nano-master/world/swarm"
 )
 
 func TestSceneTicksAndTracksPlayers(t *testing.T) {

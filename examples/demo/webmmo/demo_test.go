@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	nano "github.com/QTTQ/nano-masterai"
-	"github.com/QTTQ/nano-masterai/inventory"
-	"github.com/QTTQ/nano-masterai/player"
-	"github.com/QTTQ/nano-masterai/world"
-	"github.com/QTTQ/nano-masterai/world/navigation"
+	nano "github.com/QTTQ/nano-master"
+	"github.com/QTTQ/nano-master/inventory"
+	"github.com/QTTQ/nano-master/player"
+	"github.com/QTTQ/nano-master/world"
+	"github.com/QTTQ/nano-master/world/navigation"
 )
 
 func TestDemoConnectBuildsInitialState(t *testing.T) {

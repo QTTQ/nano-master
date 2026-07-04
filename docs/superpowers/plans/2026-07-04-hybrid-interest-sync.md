@@ -289,7 +289,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/QTTQ/nano-masterai/world/swarm"
+	"github.com/QTTQ/nano-master/world/swarm"
 )
 
 func TestSceneActorSyncRevisionsAdvanceOnPositionAndHealthChange(t *testing.T) {
@@ -427,8 +427,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/QTTQ/nano-masterai/player"
-	"github.com/QTTQ/nano-masterai/world"
+	"github.com/QTTQ/nano-master/player"
+	"github.com/QTTQ/nano-master/world"
 )
 
 func TestSceneSyncCollectorBuildsEnterAndUpdateFrames(t *testing.T) {
@@ -479,7 +479,7 @@ Expected: FAIL，提示 `sceneSyncCollector`、`SceneSyncConfig`、`BuildFrame` 
 ```go
 package runtime
 
-import "github.com/QTTQ/nano-masterai/world"
+import "github.com/QTTQ/nano-master/world"
 
 type SceneSyncConfig struct {
 	CoreRadius int
@@ -614,9 +614,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/QTTQ/nano-masterai/connection"
-	rt "github.com/QTTQ/nano-masterai/runtime"
-	"github.com/QTTQ/nano-masterai/world"
+	"github.com/QTTQ/nano-master/connection"
+	rt "github.com/QTTQ/nano-master/runtime"
+	"github.com/QTTQ/nano-master/world"
 )
 
 func TestRuntimeSceneSyncPumpSendsDeltaFrameEnvelope(t *testing.T) {

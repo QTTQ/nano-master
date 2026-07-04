@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/QTTQ/nano-masterai/buffs"
-	"github.com/QTTQ/nano-masterai/connection"
-	rt "github.com/QTTQ/nano-masterai/runtime"
-	"github.com/QTTQ/nano-masterai/storage/jsonrepo"
-	"github.com/QTTQ/nano-masterai/world"
+	"github.com/QTTQ/nano-master/buffs"
+	"github.com/QTTQ/nano-master/connection"
+	rt "github.com/QTTQ/nano-master/runtime"
+	"github.com/QTTQ/nano-master/storage/jsonrepo"
+	"github.com/QTTQ/nano-master/world"
 )
 
 func TestRuntimeAsyncSnapshotSaveFailureCreatesCompensationTask(t *testing.T) {

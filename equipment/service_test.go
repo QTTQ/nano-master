@@ -3,8 +3,8 @@ package equipment_test
 import (
 	"testing"
 
-	"github.com/QTTQ/nano-masterai/equipment"
-	"github.com/QTTQ/nano-masterai/inventory"
+	"github.com/QTTQ/nano-master/equipment"
+	"github.com/QTTQ/nano-master/inventory"
 )
 
 func TestServiceEquipAndUnequipUsesInventory(t *testing.T) {

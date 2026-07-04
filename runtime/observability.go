@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/QTTQ/nano-masterai/gm"
+	"github.com/QTTQ/nano-master/gm"
 )
 
 // LogLevel 表示运行时日志级别。

@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/QTTQ/nano-masterai/broadcast"
+	"github.com/QTTQ/nano-master/broadcast"
 )
 
 type stubDispatcher struct {

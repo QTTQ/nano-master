@@ -3,8 +3,8 @@ package runtime
 import (
 	"time"
 
-	"github.com/QTTQ/nano-masterai/buffs"
-	"github.com/QTTQ/nano-masterai/world"
+	"github.com/QTTQ/nano-master/buffs"
+	"github.com/QTTQ/nano-master/world"
 )
 
 type activeSkillCast struct {

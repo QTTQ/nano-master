@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/QTTQ/nano-masterai/inventory"
-	"github.com/QTTQ/nano-masterai/mail"
+	"github.com/QTTQ/nano-master/inventory"
+	"github.com/QTTQ/nano-master/mail"
 )
 
 type mailStubRepository struct {

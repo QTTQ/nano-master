@@ -4,9 +4,9 @@ import (
 	"errors"
 	"sync"
 
-	"github.com/QTTQ/nano-masterai/connection"
-	"github.com/QTTQ/nano-masterai/player"
-	"github.com/QTTQ/nano-masterai/world"
+	"github.com/QTTQ/nano-master/connection"
+	"github.com/QTTQ/nano-master/player"
+	"github.com/QTTQ/nano-master/world"
 )
 
 // Gateway 负责连接、玩家上下文与场景之间的接入绑定。

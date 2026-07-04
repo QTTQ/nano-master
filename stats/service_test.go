@@ -3,7 +3,7 @@ package stats_test
 import (
 	"testing"
 
-	"github.com/QTTQ/nano-masterai/stats"
+	"github.com/QTTQ/nano-master/stats"
 )
 
 func TestServiceSetAdjustAndSnapshot(t *testing.T) {

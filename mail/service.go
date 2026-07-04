@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/QTTQ/nano-masterai/inventory"
+	"github.com/QTTQ/nano-master/inventory"
 )
 
 var (

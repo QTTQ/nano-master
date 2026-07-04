@@ -6,14 +6,14 @@ import (
 	"testing"
 	"time"
 
-	nano "github.com/QTTQ/nano-masterai"
-	"github.com/QTTQ/nano-masterai/app"
-	"github.com/QTTQ/nano-masterai/auction"
-	"github.com/QTTQ/nano-masterai/connection"
-	"github.com/QTTQ/nano-masterai/gm"
-	rt "github.com/QTTQ/nano-masterai/runtime"
-	"github.com/QTTQ/nano-masterai/social"
-	"github.com/QTTQ/nano-masterai/trade"
+	nano "github.com/QTTQ/nano-master"
+	"github.com/QTTQ/nano-master/app"
+	"github.com/QTTQ/nano-master/auction"
+	"github.com/QTTQ/nano-master/connection"
+	"github.com/QTTQ/nano-master/gm"
+	rt "github.com/QTTQ/nano-master/runtime"
+	"github.com/QTTQ/nano-master/social"
+	"github.com/QTTQ/nano-master/trade"
 )
 
 type appTradeArchiveRepositoryStub struct {

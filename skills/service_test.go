@@ -3,7 +3,7 @@ package skills_test
 import (
 	"testing"
 
-	"github.com/QTTQ/nano-masterai/skills"
+	"github.com/QTTQ/nano-master/skills"
 )
 
 func TestServiceLearnEquipUnequipAndSnapshot(t *testing.T) {

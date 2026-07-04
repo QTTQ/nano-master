@@ -8,9 +8,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/QTTQ/nano-masterai/player"
-	"github.com/QTTQ/nano-masterai/world/navigation"
-	"github.com/QTTQ/nano-masterai/world/swarm"
+	"github.com/QTTQ/nano-master/player"
+	"github.com/QTTQ/nano-master/world/navigation"
+	"github.com/QTTQ/nano-master/world/swarm"
 )
 
 // Driver 表示场景 Tick 驱动器。
@@ -50,8 +50,8 @@ type Scene struct {
 	// commandsMu 把命令入队、批量消费和按 Actor 清理串成同一条临界区，
 	// 避免副本重置这类恢复路径在清理旧命令时与并发入队/出队交错，留下“重置后还能多走一步”的残留动作。
 	commandsMu sync.Mutex
-	events   chan SceneEvent
-	stopOnce sync.Once
+	events     chan SceneEvent
+	stopOnce   sync.Once
 	// eventDispatchMu 把对外事件投递和关闭事件流串成同一条临界区，
 	// 避免慢消费者保护逻辑和停服关闭 channel 并发交错导致乱序或 panic。
 	eventDispatchMu sync.Mutex

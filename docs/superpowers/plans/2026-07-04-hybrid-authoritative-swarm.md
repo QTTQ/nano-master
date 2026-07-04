@@ -71,8 +71,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/QTTQ/nano-masterai/world/navigation"
-	"github.com/QTTQ/nano-masterai/world/swarm"
+	"github.com/QTTQ/nano-master/world/navigation"
+	"github.com/QTTQ/nano-master/world/swarm"
 )
 
 func TestGroupApplyDamageKillsUnitsAndKeepsRemainingCount(t *testing.T) {
@@ -143,7 +143,7 @@ Expected: FAIL，提示 `world/swarm` 包不存在，或 `NewGroup` / `RestoreGr
 ```go
 package swarm
 
-import "github.com/QTTQ/nano-masterai/world/navigation"
+import "github.com/QTTQ/nano-master/world/navigation"
 
 type TargetMode string
 
@@ -609,7 +609,7 @@ package runtime
 import (
 	"errors"
 
-	"github.com/QTTQ/nano-masterai/world/swarm"
+	"github.com/QTTQ/nano-master/world/swarm"
 )
 
 func (r *Runtime) RegisterSceneSwarm(zoneID, sceneID string, group *swarm.Group) error {

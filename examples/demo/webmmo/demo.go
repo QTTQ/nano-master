@@ -8,14 +8,14 @@ import (
 	"testing"
 	"time"
 
-	nano "github.com/QTTQ/nano-masterai"
-	"github.com/QTTQ/nano-masterai/economy"
-	"github.com/QTTQ/nano-masterai/instances"
-	"github.com/QTTQ/nano-masterai/matchmaking"
-	"github.com/QTTQ/nano-masterai/runtime"
-	"github.com/QTTQ/nano-masterai/skills"
-	"github.com/QTTQ/nano-masterai/world"
-	"github.com/QTTQ/nano-masterai/world/navigation"
+	nano "github.com/QTTQ/nano-master"
+	"github.com/QTTQ/nano-master/economy"
+	"github.com/QTTQ/nano-master/instances"
+	"github.com/QTTQ/nano-master/matchmaking"
+	"github.com/QTTQ/nano-master/runtime"
+	"github.com/QTTQ/nano-master/skills"
+	"github.com/QTTQ/nano-master/world"
+	"github.com/QTTQ/nano-master/world/navigation"
 )
 
 const (

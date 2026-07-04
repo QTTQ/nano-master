@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	nano "github.com/QTTQ/nano-masterai"
-	"github.com/QTTQ/nano-masterai/instances"
+	nano "github.com/QTTQ/nano-master"
+	"github.com/QTTQ/nano-master/instances"
 )
 
 const sessionHeader = "X-Demo-Session"

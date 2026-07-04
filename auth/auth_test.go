@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/QTTQ/nano-masterai/auth"
+	"github.com/QTTQ/nano-master/auth"
 )
 
 func TestStaticAuthenticatorAuthenticatesKnownCredential(t *testing.T) {

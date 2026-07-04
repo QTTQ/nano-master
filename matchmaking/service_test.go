@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/QTTQ/nano-masterai/matchmaking"
+	"github.com/QTTQ/nano-master/matchmaking"
 )
 
 func TestServiceQueuesPartiesAndCreatesProvisioningInstance(t *testing.T) {

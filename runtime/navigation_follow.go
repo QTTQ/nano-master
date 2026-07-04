@@ -3,8 +3,8 @@ package runtime
 import (
 	"errors"
 
-	"github.com/QTTQ/nano-masterai/world"
-	"github.com/QTTQ/nano-masterai/world/navigation"
+	"github.com/QTTQ/nano-master/world"
+	"github.com/QTTQ/nano-master/world/navigation"
 )
 
 type moveTask struct {

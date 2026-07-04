@@ -3,7 +3,7 @@ package world
 import (
 	"sync"
 
-	"github.com/QTTQ/nano-masterai/player"
+	"github.com/QTTQ/nano-master/player"
 )
 
 const defaultActorHealth = 100

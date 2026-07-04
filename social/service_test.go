@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/QTTQ/nano-masterai/social"
+	"github.com/QTTQ/nano-master/social"
 )
 
 type socialStubRepository struct {

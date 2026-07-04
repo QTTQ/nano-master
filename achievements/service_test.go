@@ -3,7 +3,7 @@ package achievements_test
 import (
 	"testing"
 
-	"github.com/QTTQ/nano-masterai/achievements"
+	"github.com/QTTQ/nano-master/achievements"
 )
 
 func TestServiceTrackClaimAndSnapshotAchievements(t *testing.T) {

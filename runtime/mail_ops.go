@@ -1,6 +1,6 @@
 package runtime
 
-import "github.com/QTTQ/nano-masterai/mail"
+import "github.com/QTTQ/nano-master/mail"
 
 // SendMail 向指定玩家直接投递一封邮件。
 func (r *Runtime) SendMail(playerID string, message mail.Message) (mail.Message, error) {

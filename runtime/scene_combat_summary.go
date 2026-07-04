@@ -6,7 +6,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/QTTQ/nano-masterai/world"
+	"github.com/QTTQ/nano-master/world"
 )
 
 // SceneCombatEvent 表示场景最近战斗流里一条适合客户端、观战和 GM 直接消费的轻量事件。

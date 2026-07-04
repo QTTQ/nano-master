@@ -6,7 +6,7 @@ import (
 	"maps"
 	"slices"
 
-	rt "github.com/QTTQ/nano-masterai/runtime"
+	rt "github.com/QTTQ/nano-master/runtime"
 )
 
 // PlayerSnapshotRepository 提供一个可组合的玩家快照分片仓储。

@@ -3,8 +3,8 @@ package runtime
 import (
 	"errors"
 
-	"github.com/QTTQ/nano-masterai/player"
-	"github.com/QTTQ/nano-masterai/social"
+	"github.com/QTTQ/nano-master/player"
+	"github.com/QTTQ/nano-master/social"
 )
 
 const (

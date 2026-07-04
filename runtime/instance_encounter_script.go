@@ -1,8 +1,8 @@
 package runtime
 
 import (
-	"github.com/QTTQ/nano-masterai/instances"
-	"github.com/QTTQ/nano-masterai/matchmaking"
+	"github.com/QTTQ/nano-master/instances"
+	"github.com/QTTQ/nano-master/matchmaking"
 )
 
 // InstanceEncounterContext 表示一次副本流程钩子触发时对脚本暴露的统一上下文。

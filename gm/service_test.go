@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/QTTQ/nano-masterai/gm"
+	"github.com/QTTQ/nano-master/gm"
 )
 
 func TestServiceRegistersAndExecutesCommand(t *testing.T) {

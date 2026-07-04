@@ -5,7 +5,7 @@ import (
 	"log"
 	"time"
 
-	"github.com/QTTQ/nano-masterai"
+	"github.com/QTTQ/nano-master"
 )
 
 type monsterDriver struct {

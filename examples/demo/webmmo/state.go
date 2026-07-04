@@ -1,16 +1,16 @@
 package main
 
 import (
-	"github.com/QTTQ/nano-masterai/achievements"
-	"github.com/QTTQ/nano-masterai/buffs"
-	"github.com/QTTQ/nano-masterai/inventory"
-	"github.com/QTTQ/nano-masterai/instances"
-	"github.com/QTTQ/nano-masterai/mail"
-	"github.com/QTTQ/nano-masterai/quests"
-	"github.com/QTTQ/nano-masterai/runtime"
-	"github.com/QTTQ/nano-masterai/skills"
-	"github.com/QTTQ/nano-masterai/stats"
-	"github.com/QTTQ/nano-masterai/world"
+	"github.com/QTTQ/nano-master/achievements"
+	"github.com/QTTQ/nano-master/buffs"
+	"github.com/QTTQ/nano-master/instances"
+	"github.com/QTTQ/nano-master/inventory"
+	"github.com/QTTQ/nano-master/mail"
+	"github.com/QTTQ/nano-master/quests"
+	"github.com/QTTQ/nano-master/runtime"
+	"github.com/QTTQ/nano-master/skills"
+	"github.com/QTTQ/nano-master/stats"
+	"github.com/QTTQ/nano-master/world"
 )
 
 // demoPlayerView 汇总前端最常用的玩家定位信息，避免前端自己再从多个结构里拼装当前位置。
@@ -39,18 +39,18 @@ type demoInstanceView struct {
 // demoState 是演示页消费的统一状态视图。
 // 它把场景快照和服务层快照收敛到同一个结构，方便前端直接渲染，不再到处拼接口。
 type demoState struct {
-	Session      browserSessionView             `json:"session"`
-	Player       demoPlayerView                 `json:"player"`
-	Scene        world.SceneSnapshot            `json:"scene"`
-	Instance     *demoInstanceView              `json:"instance,omitempty"`
-	Inventory    []inventory.ItemStack          `json:"inventory"`
-	Mailbox      []mail.Message                 `json:"mailbox"`
-	Stats        map[string]stats.Value         `json:"stats"`
-	Skills       skills.Profile                 `json:"skills"`
-	Buffs        map[string]buffs.Entry         `json:"buffs"`
-	Economy      map[string]int                 `json:"economy"`
-	Quests       map[string]quests.Entry        `json:"quests"`
-	Achievements map[string]achievements.Entry  `json:"achievements"`
-	Diagnostics  runtime.RuntimeDiagnostics     `json:"diagnostics"`
-	Events       []jsonEvent                    `json:"events"`
+	Session      browserSessionView            `json:"session"`
+	Player       demoPlayerView                `json:"player"`
+	Scene        world.SceneSnapshot           `json:"scene"`
+	Instance     *demoInstanceView             `json:"instance,omitempty"`
+	Inventory    []inventory.ItemStack         `json:"inventory"`
+	Mailbox      []mail.Message                `json:"mailbox"`
+	Stats        map[string]stats.Value        `json:"stats"`
+	Skills       skills.Profile                `json:"skills"`
+	Buffs        map[string]buffs.Entry        `json:"buffs"`
+	Economy      map[string]int                `json:"economy"`
+	Quests       map[string]quests.Entry       `json:"quests"`
+	Achievements map[string]achievements.Entry `json:"achievements"`
+	Diagnostics  runtime.RuntimeDiagnostics    `json:"diagnostics"`
+	Events       []jsonEvent                   `json:"events"`
 }

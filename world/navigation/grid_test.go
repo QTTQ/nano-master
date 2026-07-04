@@ -3,7 +3,7 @@ package navigation_test
 import (
 	"testing"
 
-	"github.com/QTTQ/nano-masterai/world/navigation"
+	"github.com/QTTQ/nano-master/world/navigation"
 )
 
 func TestGridNavigatorFindsPathAroundBlockedCells(t *testing.T) {

@@ -7,8 +7,8 @@ import (
 	"sort"
 	"time"
 
-	"github.com/QTTQ/nano-masterai/auction"
-	"github.com/QTTQ/nano-masterai/trade"
+	"github.com/QTTQ/nano-master/auction"
+	"github.com/QTTQ/nano-master/trade"
 )
 
 // ClosedResultDashboardPreset 表示统一关闭结果标签治理的轻量预设主题。

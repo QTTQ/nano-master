@@ -3,8 +3,8 @@ package warehouse_test
 import (
 	"testing"
 
-	"github.com/QTTQ/nano-masterai/inventory"
-	"github.com/QTTQ/nano-masterai/warehouse"
+	"github.com/QTTQ/nano-master/inventory"
+	"github.com/QTTQ/nano-master/warehouse"
 )
 
 func TestServiceDepositAndWithdrawUsesInventory(t *testing.T) {

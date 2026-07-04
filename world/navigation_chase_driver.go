@@ -1,6 +1,6 @@
 package world
 
-import "github.com/QTTQ/nano-masterai/world/navigation"
+import "github.com/QTTQ/nano-master/world/navigation"
 
 // NavigationChaseDriverConfig 描述一个通用追击驱动的最小配置。
 // 它面向“怪物按仇恨或最近目标自动贴近”的常见 MMO 场景，先只覆盖 4 向格子移动。

@@ -1,8 +1,8 @@
 package runtime
 
 import (
-	"github.com/QTTQ/nano-masterai/world"
-	"github.com/QTTQ/nano-masterai/world/swarm"
+	"github.com/QTTQ/nano-master/world"
+	"github.com/QTTQ/nano-master/world/swarm"
 )
 
 // ObserverSyncMode 表示观察者同步帧的传输模式。

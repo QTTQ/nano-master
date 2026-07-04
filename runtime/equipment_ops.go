@@ -1,6 +1,6 @@
 package runtime
 
-import "github.com/QTTQ/nano-masterai/equipment"
+import "github.com/QTTQ/nano-master/equipment"
 
 // EquipItem 根据物品绑定的模板自动推导槽位并完成穿戴。
 func (r *Runtime) EquipItem(playerID, itemID string) (equipment.Entry, error) {

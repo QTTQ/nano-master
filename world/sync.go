@@ -1,6 +1,6 @@
 package world
 
-import "github.com/QTTQ/nano-masterai/world/swarm"
+import "github.com/QTTQ/nano-master/world/swarm"
 
 // SyncKind 表示统一状态同步流中的消息类别。
 // MMO 主线以状态同步为核心，因此事件推送和快照恢复都收敛到同一模型下。

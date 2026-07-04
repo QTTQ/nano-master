@@ -4,7 +4,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/QTTQ/nano-masterai/world"
+	"github.com/QTTQ/nano-master/world"
 )
 
 type runtimeBuffDriver struct {

@@ -1,6 +1,6 @@
 package runtime
 
-import "github.com/QTTQ/nano-masterai/world"
+import "github.com/QTTQ/nano-master/world"
 
 type sceneReplayWindow map[uint64]sceneReplayRecord
 

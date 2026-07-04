@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/QTTQ/nano-masterai/connection"
-	"github.com/QTTQ/nano-masterai/world"
-	"github.com/QTTQ/nano-masterai/world/navigation"
+	"github.com/QTTQ/nano-master/connection"
+	"github.com/QTTQ/nano-master/world"
+	"github.com/QTTQ/nano-master/world/navigation"
 )
 
 func TestRuntimeMovePlayerToFollowsGridPath(t *testing.T) {

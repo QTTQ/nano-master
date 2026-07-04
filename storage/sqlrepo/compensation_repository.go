@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	rt "github.com/QTTQ/nano-masterai/runtime"
+	rt "github.com/QTTQ/nano-master/runtime"
 )
 
 // CompensationTaskStore 提供基于 database/sql 的补偿任务仓储样板。
