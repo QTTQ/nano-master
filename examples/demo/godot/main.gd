@@ -78,6 +78,9 @@ func read_messages() -> void:
 
 func reconcile(snapshot: Dictionary) -> void:
 	status.text = "Scene: %s | inventory: %s" % [snapshot.get("sceneId", ""), str(snapshot.get("inventory", {}))]
+	var instance_state = snapshot.get("instance")
+	if instance_state is Dictionary:
+		status.text += " | wave %s | completed %s" % [instance_state.get("wave", 1), instance_state.get("completed", false)]
 	var acknowledged := int(snapshot.get("acknowledgedSequence", 0))
 	var authority: Dictionary = snapshot.get("player", {})
 	predicted = Vector2(float(authority.get("x", 0)), float(authority.get("y", 0)))
@@ -141,6 +144,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_I:
 		sequence += 1
 		send_envelope("instance", {"playerId": player_id, "sequence": sequence, "instanceId": "cave-run"})
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_R:
+		sequence += 1
+		send_envelope("return", {"playerId": player_id, "sequence": sequence})
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_E and nearest_drop_id != "":
 		sequence += 1
 		send_envelope("pickup", {"playerId": player_id, "sequence": sequence, "dropId": nearest_drop_id})

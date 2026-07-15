@@ -17,10 +17,17 @@ type InstanceRun struct {
 	scene           *Scene
 	waveIndex       int
 	currentActorIDs []string
+	completed       bool
 }
 
 // Scene 返回副本持有的权威场景。
 func (r *InstanceRun) Scene() *Scene { return r.scene }
+
+// Wave 返回当前波次，首波为 1。
+func (r *InstanceRun) Wave() int { r.mu.Lock(); defer r.mu.Unlock(); return r.waveIndex + 1 }
+
+// Completed 返回副本最后一波是否已经清空。
+func (r *InstanceRun) Completed() bool { r.mu.Lock(); defer r.mu.Unlock(); return r.completed }
 
 // NewInstanceRunFromContent 创建副本运行对象并生成首波怪物。
 func NewInstanceRunFromContent(content game.Content, instanceID string, interval time.Duration) (*InstanceRun, error) {
@@ -66,7 +73,8 @@ func (r *InstanceRun) AdvanceWave() error {
 	}
 	next := r.waveIndex + 1
 	if next >= len(r.definition.Waves) {
-		return errors.New("instance has no next wave")
+		r.completed = true
+		return nil
 	}
 	return r.spawnWaveLocked(next)
 }
@@ -98,5 +106,6 @@ func (r *InstanceRun) spawnWaveLocked(waveIndex int) error {
 	}
 	r.waveIndex = waveIndex
 	r.currentActorIDs = actorIDs
+	r.completed = false
 	return nil
 }

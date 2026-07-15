@@ -24,6 +24,7 @@ func newSceneFromMapContentWithID(sceneID string, definition game.Map, interval 
 	scene := NewScene(sceneID, interval)
 	scene.SetNavigationGrid(navigation.NewGridMap(definition.Width, definition.Height, blocked))
 	scene.SetPlayerSpawnPoints([]navigation.Coord{{X: definition.Spawn.X, Y: definition.Spawn.Y}})
+	scene.SetAOIRadius(definition.AOIRadius)
 	return scene, nil
 }
 

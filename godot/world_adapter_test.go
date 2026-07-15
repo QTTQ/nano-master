@@ -54,3 +54,18 @@ func TestBuildStateSnapshotUsesAuthoritativeWorldActor(t *testing.T) {
 		t.Fatalf("actors = %#v", snapshot.Actors)
 	}
 }
+
+func TestBuildStateSnapshotFiltersActorsBySceneAOI(t *testing.T) {
+	scene := world.NewScene("field", time.Millisecond)
+	scene.SetAOIRadius(3)
+	scene.Enter(world.PlayerEntity("hero"))
+	scene.Enter(world.NewMonster("near", 2, 0, 5))
+	scene.Enter(world.NewMonster("far", 10, 0, 5))
+	snapshot, err := BuildStateSnapshot(scene, "hero", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snapshot.Actors) != 2 {
+		t.Fatalf("actors = %#v", snapshot.Actors)
+	}
+}

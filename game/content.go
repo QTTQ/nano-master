@@ -91,11 +91,12 @@ type Content struct {
 
 // Map 描述可被 world 实例化的地图定义。
 type Map struct {
-	ID      string  `json:"id"`
-	Width   int     `json:"width"`
-	Height  int     `json:"height"`
-	Blocked []Point `json:"blocked"`
-	Spawn   Point   `json:"spawn"`
+	ID        string  `json:"id"`
+	Width     int     `json:"width"`
+	Height    int     `json:"height"`
+	AOIRadius int     `json:"aoiRadius"`
+	Blocked   []Point `json:"blocked"`
+	Spawn     Point   `json:"spawn"`
 }
 
 // Point 是内容配置使用的二维格子坐标。
@@ -180,6 +181,9 @@ func (c Content) Validate() error {
 	for _, definition := range c.Maps {
 		if definition.Width <= 0 || definition.Height <= 0 {
 			return fmt.Errorf("map %q dimensions must be positive", definition.ID)
+		}
+		if definition.AOIRadius < 0 {
+			return fmt.Errorf("map %q AOI radius cannot be negative", definition.ID)
 		}
 		if !pointInMap(definition.Spawn, definition) {
 			return fmt.Errorf("map %q spawn is out of bounds", definition.ID)

@@ -83,7 +83,7 @@ func handleSession(ctx, lifecycleCtx context.Context, conn *websocket.Conn, fiel
 			if state.scene.Actor(playerID) == nil {
 				state.scene.Enter(world.PlayerEntity(playerID))
 			}
-			sendSnapshot(ctx, conn, state.scene, playerID, 0, state.drops, state.inventory)
+			sendSessionSnapshot(ctx, conn, state, playerID, 0)
 		case godot.MessageInput:
 			if state == nil {
 				continue
@@ -96,7 +96,7 @@ func handleSession(ctx, lifecycleCtx context.Context, conn *websocket.Conn, fiel
 				continue
 			}
 			waitForInput(ctx, state.scene)
-			sendSnapshot(ctx, conn, state.scene, playerID, command.Sequence, state.drops, state.inventory)
+			sendSessionSnapshot(ctx, conn, state, playerID, command.Sequence)
 		case godot.MessageSkill:
 			if state == nil {
 				continue
@@ -109,15 +109,18 @@ func handleSession(ctx, lifecycleCtx context.Context, conn *websocket.Conn, fiel
 				continue
 			}
 			waitForInput(ctx, state.scene)
-			if len(state.drops) == 0 {
-				if target := state.scene.Actor(command.TargetID); target != nil && !target.Alive() {
-					if drop, ok, err := resolveDemoDrop(content, command.TargetID); err == nil && ok {
-						x, y := target.Position()
-						state.drops = append(state.drops, godot.DropState{ID: "drop-1", ItemID: drop.ItemID, Quantity: 1, Position: godot.Position{X: x, Y: y}})
-					}
+			target := state.scene.Actor(command.TargetID)
+			died := target != nil && !target.Alive()
+			if len(state.drops) == 0 && died {
+				if drop, ok, err := resolveDemoDrop(content, command.TargetID); err == nil && ok {
+					x, y := target.Position()
+					state.drops = append(state.drops, godot.DropState{ID: "drop-1", ItemID: drop.ItemID, Quantity: 1, Position: godot.Position{X: x, Y: y}})
 				}
 			}
-			sendSnapshot(ctx, conn, state.scene, playerID, command.Sequence, state.drops, state.inventory)
+			if died && state.run != nil {
+				_ = state.run.AdvanceWave()
+			}
+			sendSessionSnapshot(ctx, conn, state, playerID, command.Sequence)
 		case godot.MessagePickup:
 			if state == nil {
 				continue
@@ -127,7 +130,7 @@ func handleSession(ctx, lifecycleCtx context.Context, conn *websocket.Conn, fiel
 				continue
 			}
 			state.drops = pickupDrop(state.scene, playerID, command.DropID, state.drops, state.inventory)
-			sendSnapshot(ctx, conn, state.scene, playerID, command.Sequence, state.drops, state.inventory)
+			sendSessionSnapshot(ctx, conn, state, playerID, command.Sequence)
 		case godot.MessageParty:
 			if state == nil {
 				continue
@@ -157,9 +160,21 @@ func handleSession(ctx, lifecycleCtx context.Context, conn *websocket.Conn, fiel
 			}
 			state.scene.LeaveActor(playerID)
 			state.scene = run.Scene()
+			state.run = run
 			state.scene.Enter(world.PlayerEntity(playerID))
 			state.drops = state.drops[:0]
-			sendSnapshot(ctx, conn, state.scene, playerID, command.Sequence, state.drops, state.inventory)
+			sendSessionSnapshot(ctx, conn, state, playerID, command.Sequence)
+		case godot.MessageReturn:
+			if state == nil {
+				continue
+			}
+			var command godot.ReturnCommand
+			if json.Unmarshal(envelope.Payload, &command) != nil || command.PlayerID != playerID || command.Validate() != nil {
+				continue
+			}
+			if returnToField(state, field, playerID) {
+				sendSessionSnapshot(ctx, conn, state, playerID, command.Sequence)
+			}
 		}
 	}
 }
@@ -199,15 +214,18 @@ func waitForInput(ctx context.Context, scene *world.Scene) {
 	}
 }
 
-func sendSnapshot(ctx context.Context, conn *websocket.Conn, scene *world.Scene, playerID string, sequence uint64, drops []godot.DropState, inventory map[string]int) {
-	snapshot, err := godot.BuildStateSnapshot(scene, playerID, sequence)
+func sendSessionSnapshot(ctx context.Context, conn *websocket.Conn, state *playerSession, playerID string, sequence uint64) {
+	snapshot, err := godot.BuildStateSnapshot(state.scene, playerID, sequence)
 	if err != nil {
 		return
 	}
-	snapshot.Drops = append([]godot.DropState(nil), drops...)
-	snapshot.Inventory = make(map[string]int, len(inventory))
-	for itemID, quantity := range inventory {
+	snapshot.Drops = append([]godot.DropState(nil), state.drops...)
+	snapshot.Inventory = make(map[string]int, len(state.inventory))
+	for itemID, quantity := range state.inventory {
 		snapshot.Inventory[itemID] = quantity
+	}
+	if state.run != nil {
+		snapshot.Instance = &godot.InstanceState{ID: state.scene.ID(), Wave: state.run.Wave(), Completed: state.run.Completed()}
 	}
 	data, err := godot.Encode(godot.MessageSnapshot, snapshot)
 	if err == nil {

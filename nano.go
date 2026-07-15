@@ -46,6 +46,7 @@ type (
 	PartyCommand      = godotprotocol.PartyCommand
 	PartyState        = godotprotocol.PartyState
 	InstanceCommand   = godotprotocol.InstanceCommand
+	ReturnCommand     = godotprotocol.ReturnCommand
 	StateSnapshot     = godotprotocol.StateSnapshot
 	Prediction        = godotprotocol.Prediction
 	Position          = godotprotocol.Position

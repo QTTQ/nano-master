@@ -124,7 +124,7 @@ func TestGodotSessionLoginMoveAndSnapshot(t *testing.T) {
 	if err := godot.Decode(data, godot.MessageSnapshot, &snapshot); err != nil {
 		t.Fatal(err)
 	}
-	if snapshot.SceneID != "cave-run" || len(snapshot.Actors) != 3 {
+	if snapshot.SceneID != "cave-run" || len(snapshot.Actors) != 3 || snapshot.Instance == nil || snapshot.Instance.Wave != 1 {
 		t.Fatalf("instance snapshot = %#v", snapshot)
 	}
 	if err := conn.Close(websocket.StatusNormalClosure, "reconnect"); err != nil {

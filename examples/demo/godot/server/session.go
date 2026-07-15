@@ -11,6 +11,7 @@ type playerSession struct {
 	scene     *world.Scene
 	drops     []godot.DropState
 	inventory map[string]int
+	run       *world.InstanceRun
 }
 
 type sessionStore struct {
@@ -29,4 +30,18 @@ func (s *sessionStore) loadOrCreate(playerID string, field *world.Scene) *player
 	created := &playerSession{scene: field, inventory: map[string]int{}}
 	s.players[playerID] = created
 	return created
+}
+
+func returnToField(state *playerSession, field *world.Scene, playerID string) bool {
+	if state == nil || field == nil || state.run == nil || !state.run.Completed() {
+		return false
+	}
+	state.scene.LeaveActor(playerID)
+	state.scene = field
+	state.run = nil
+	state.drops = nil
+	if field.Actor(playerID) == nil {
+		field.Enter(world.PlayerEntity(playerID))
+	}
+	return true
 }

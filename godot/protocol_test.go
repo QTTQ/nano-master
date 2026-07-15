@@ -58,3 +58,9 @@ func TestInstanceCommandValidateRequiresInstance(t *testing.T) {
 		t.Fatal("expected instance id")
 	}
 }
+
+func TestReturnCommandValidateRequiresPlayer(t *testing.T) {
+	if err := (ReturnCommand{}).Validate(); err == nil {
+		t.Fatal("expected player")
+	}
+}

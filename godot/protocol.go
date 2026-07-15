@@ -75,6 +75,23 @@ type InstanceCommand struct {
 	InstanceID string `json:"instanceId"`
 }
 
+// ReturnCommand 请求从已完成副本返回大地图。
+type ReturnCommand struct {
+	PlayerID string `json:"playerId"`
+	Sequence uint64 `json:"sequence"`
+}
+
+// Validate 校验返回意图。
+func (command ReturnCommand) Validate() error {
+	if command.PlayerID == "" {
+		return errors.New("return player id is required")
+	}
+	if command.Sequence == 0 {
+		return errors.New("return sequence must be positive")
+	}
+	return nil
+}
+
 // Validate 校验副本进入意图。
 func (command InstanceCommand) Validate() error {
 	if command.PlayerID == "" {
@@ -143,6 +160,14 @@ type StateSnapshot struct {
 	Actors               []ActorState   `json:"actors"`
 	Drops                []DropState    `json:"drops"`
 	Inventory            map[string]int `json:"inventory"`
+	Instance             *InstanceState `json:"instance,omitempty"`
+}
+
+// InstanceState 是 Godot 显示副本波次与完成状态的最小视图。
+type InstanceState struct {
+	ID        string `json:"id"`
+	Wave      int    `json:"wave"`
+	Completed bool   `json:"completed"`
 }
 
 // ActorState 是 Godot 渲染和 AOI 实体管理使用的权威实体状态。
