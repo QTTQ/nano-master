@@ -2,6 +2,19 @@ package godot
 
 import "errors"
 
+// LoginCommand 请求把 Godot 客户端绑定到一个游戏玩家。
+type LoginCommand struct {
+	PlayerID string `json:"playerId"`
+}
+
+// Validate 校验登录身份。
+func (command LoginCommand) Validate() error {
+	if command.PlayerID == "" {
+		return errors.New("login player id is required")
+	}
+	return nil
+}
+
 // InputCommand 是 Godot 客户端提交给权威世界的一条输入。
 // 客户端只表达意图和本地序号，位置、碰撞与伤害始终由服务端裁定。
 type InputCommand struct {
@@ -51,11 +64,22 @@ func (command InputCommand) Validate() error {
 // StateSnapshot 是服务端发送给 Godot 的最小权威状态。
 // AcknowledgedSequence 让客户端丢弃已经被服务端消费的预测输入。
 type StateSnapshot struct {
-	Tick                 uint64   `json:"tick"`
-	AcknowledgedSequence uint64   `json:"acknowledgedSequence"`
-	Player               Position `json:"player"`
-	Health               int      `json:"health"`
-	Alive                bool     `json:"alive"`
+	Tick                 uint64       `json:"tick"`
+	AcknowledgedSequence uint64       `json:"acknowledgedSequence"`
+	Player               Position     `json:"player"`
+	Health               int          `json:"health"`
+	Alive                bool         `json:"alive"`
+	Actors               []ActorState `json:"actors"`
+}
+
+// ActorState 是 Godot 渲染和 AOI 实体管理使用的权威实体状态。
+type ActorState struct {
+	ID       string   `json:"id"`
+	Kind     string   `json:"kind"`
+	Position Position `json:"position"`
+	Health   int      `json:"health"`
+	MaxHP    int      `json:"maxHP"`
+	Alive    bool     `json:"alive"`
 }
 
 // Position 是 Godot 同步协议使用的二维格子位置。

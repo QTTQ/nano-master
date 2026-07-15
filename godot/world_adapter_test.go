@@ -35,6 +35,7 @@ func TestApplySkillQueuesConfiguredAuthoritativeAttack(t *testing.T) {
 func TestBuildStateSnapshotUsesAuthoritativeWorldActor(t *testing.T) {
 	scene := world.NewScene("field", time.Millisecond)
 	scene.Enter(world.PlayerEntity("hero"))
+	scene.Enter(world.NewMonster("slime", 2, 0, 5))
 	if err := ApplyInput(scene, InputCommand{PlayerID: "hero", Sequence: 7, MoveX: 1}); err != nil {
 		t.Fatalf("apply input: %v", err)
 	}
@@ -48,5 +49,8 @@ func TestBuildStateSnapshotUsesAuthoritativeWorldActor(t *testing.T) {
 	}
 	if snapshot.Player != (Position{}) {
 		t.Fatalf("snapshot used unprocessed input: %#v", snapshot.Player)
+	}
+	if len(snapshot.Actors) != 2 {
+		t.Fatalf("actors = %#v", snapshot.Actors)
 	}
 }

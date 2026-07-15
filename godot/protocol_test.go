@@ -34,3 +34,9 @@ func TestSkillCommandValidateRequiresTargetAndSkill(t *testing.T) {
 		t.Fatal("expected missing skill command fields")
 	}
 }
+
+func TestLoginCommandValidateRequiresPlayer(t *testing.T) {
+	if err := (LoginCommand{}).Validate(); err == nil {
+		t.Fatal("expected player id")
+	}
+}

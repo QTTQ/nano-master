@@ -40,6 +40,7 @@ type (
 	Instance          = game.Instance
 	Wave              = game.Wave
 	InputCommand      = godotprotocol.InputCommand
+	LoginCommand      = godotprotocol.LoginCommand
 	SkillCommand      = godotprotocol.SkillCommand
 	StateSnapshot     = godotprotocol.StateSnapshot
 	Prediction        = godotprotocol.Prediction
