@@ -22,3 +22,24 @@ func TestNewInstanceSceneFromContentCreatesFirstWave(t *testing.T) {
 		t.Fatal("instance first wave was not created")
 	}
 }
+
+func TestInstanceRunAdvancesAfterCurrentWaveDies(t *testing.T) {
+	content := game.Content{
+		Maps:     []game.Map{{ID: "cave"}},
+		Monsters: []game.Monster{{ID: "slime", MaxHP: 1}, {ID: "boss", MaxHP: 10}},
+		Instances: []game.Instance{{ID: "cave-run", MapID: "cave", MaxPlayers: 4, Waves: []game.Wave{
+			{MonsterIDs: []string{"slime"}}, {MonsterIDs: []string{"boss"}},
+		}}},
+	}
+	run, err := world.NewInstanceRunFromContent(content, "cave-run", time.Millisecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run.Scene().Actor("cave-run:wave-1:slime:1").SetHealth(0)
+	if err := run.AdvanceWave(); err != nil {
+		t.Fatal(err)
+	}
+	if run.Scene().Actor("cave-run:wave-2:boss:1") == nil {
+		t.Fatal("second wave was not created")
+	}
+}

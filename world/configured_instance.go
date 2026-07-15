@@ -3,14 +3,27 @@ package world
 import (
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/QTTQ/nano-master/game"
 )
 
-// NewInstanceSceneFromContent 按副本配置创建场景并生成首波怪物。
-// 后续波次由独立编排器推进，避免把副本流程写进 Scene 核心循环。
-func NewInstanceSceneFromContent(content game.Content, instanceID string, interval time.Duration) (*Scene, error) {
+// InstanceRun 管理一份配置化副本的当前波次和权威场景。
+type InstanceRun struct {
+	mu              sync.Mutex
+	content         game.Content
+	definition      game.Instance
+	scene           *Scene
+	waveIndex       int
+	currentActorIDs []string
+}
+
+// Scene 返回副本持有的权威场景。
+func (r *InstanceRun) Scene() *Scene { return r.scene }
+
+// NewInstanceRunFromContent 创建副本运行对象并生成首波怪物。
+func NewInstanceRunFromContent(content game.Content, instanceID string, interval time.Duration) (*InstanceRun, error) {
 	if err := content.Validate(); err != nil {
 		return nil, err
 	}
@@ -18,28 +31,64 @@ func NewInstanceSceneFromContent(content game.Content, instanceID string, interv
 	if !ok {
 		return nil, errors.New("instance content not found")
 	}
-	if len(instance.Waves) == 0 {
-		return nil, errors.New("instance content requires waves")
+	run := &InstanceRun{content: content, definition: instance, scene: NewScene(instance.ID, interval)}
+	if err := run.spawnWaveLocked(0); err != nil {
+		return nil, err
 	}
-	scene := NewScene(instance.ID, interval)
-	for index, monsterID := range instance.Waves[0].MonsterIDs {
-		definition, ok := content.Monster(monsterID)
-		if !ok {
-			return nil, errors.New("instance monster content not found")
+	return run, nil
+}
+
+// NewInstanceSceneFromContent 按副本配置创建场景并生成首波怪物。
+func NewInstanceSceneFromContent(content game.Content, instanceID string, interval time.Duration) (*Scene, error) {
+	run, err := NewInstanceRunFromContent(content, instanceID, interval)
+	if err != nil {
+		return nil, err
+	}
+	return run.Scene(), nil
+}
+
+// AdvanceWave 在当前波次全部死亡后生成下一波。
+func (r *InstanceRun) AdvanceWave() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, actorID := range r.currentActorIDs {
+		if actor := r.scene.Actor(actorID); actor != nil && actor.Alive() {
+			return errors.New("instance current wave is still alive")
 		}
-		actorID := instance.ID + ":wave-1:" + monsterID + ":" + fmt.Sprint(index+1)
+	}
+	next := r.waveIndex + 1
+	if next >= len(r.definition.Waves) {
+		return errors.New("instance has no next wave")
+	}
+	return r.spawnWaveLocked(next)
+}
+
+func (r *InstanceRun) spawnWaveLocked(waveIndex int) error {
+	if waveIndex < 0 || waveIndex >= len(r.definition.Waves) {
+		return errors.New("instance wave is out of range")
+	}
+	actorIDs := make([]string, 0, len(r.definition.Waves[waveIndex].MonsterIDs))
+	for index, monsterID := range r.definition.Waves[waveIndex].MonsterIDs {
+		definition, ok := r.content.Monster(monsterID)
+		if !ok {
+			return errors.New("instance monster content not found")
+		}
+		actorID := fmt.Sprintf("%s:wave-%d:%s:%d", r.definition.ID, waveIndex+1, monsterID, index+1)
 		monster, err := NewMonsterInstanceFromContent(actorID, definition)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		scene.Enter(monster)
+		r.scene.Enter(monster)
+		actorIDs = append(actorIDs, actorID)
 		if definition.AIID != "" {
-			driver, err := NewConfiguredAIDriverForMonster(actorID, definition.ID, content)
+			driver, err := NewConfiguredAIDriverForMonster(actorID, definition.ID, r.content)
 			if err != nil {
-				return nil, err
+				return err
 			}
-			scene.AddDriver(driver)
+			r.scene.AddDriver(driver)
 		}
 	}
-	return scene, nil
+	r.waveIndex = waveIndex
+	r.currentActorIDs = actorIDs
+	return nil
 }
