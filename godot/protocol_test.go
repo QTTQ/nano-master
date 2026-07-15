@@ -40,3 +40,21 @@ func TestLoginCommandValidateRequiresPlayer(t *testing.T) {
 		t.Fatal("expected player id")
 	}
 }
+
+func TestPickupCommandValidateRequiresDrop(t *testing.T) {
+	if err := (PickupCommand{PlayerID: "hero", Sequence: 1}).Validate(); err == nil {
+		t.Fatal("expected drop id")
+	}
+}
+
+func TestPartyCommandValidateAcceptsJoin(t *testing.T) {
+	if err := (PartyCommand{PlayerID: "hero", Action: PartyActionJoin}).Validate(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestInstanceCommandValidateRequiresInstance(t *testing.T) {
+	if err := (InstanceCommand{PlayerID: "hero"}).Validate(); err == nil {
+		t.Fatal("expected instance id")
+	}
+}

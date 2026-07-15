@@ -62,5 +62,5 @@ func BuildStateSnapshot(scene *world.Scene, playerID string, acknowledgedSequenc
 	for _, state := range scene.SyncActors() {
 		actors = append(actors, ActorState{ID: state.ActorID, Kind: string(state.Kind), Position: Position{X: state.X, Y: state.Y}, Health: state.Health, MaxHP: state.MaxHP, Alive: state.Alive})
 	}
-	return StateSnapshot{Tick: uint64(scene.TickCount()), AcknowledgedSequence: acknowledgedSequence, Player: Position{X: x, Y: y}, Health: actor.Health(), Alive: actor.Alive(), Actors: actors}, nil
+	return StateSnapshot{SceneID: scene.ID(), Tick: uint64(scene.TickCount()), AcknowledgedSequence: acknowledgedSequence, Player: Position{X: x, Y: y}, Health: actor.Health(), Alive: actor.Alive(), Actors: actors}, nil
 }

@@ -15,18 +15,28 @@ import (
 	"github.com/coder/websocket"
 )
 
-var demoContent = game.Content{Skills: []game.Skill{{ID: "slash", Damage: 3}}}
+var demoContent = game.Content{
+	Skills:     []game.Skill{{ID: "slash", Damage: 3}},
+	Monsters:   []game.Monster{{ID: "slime", MaxHP: 12, DropTableID: "slime-drop"}},
+	DropTables: []game.DropTable{{ID: "slime-drop", Entries: []game.DropEntry{{ItemID: "slime-gel", Weight: 1}}}},
+	Maps:       []game.Map{{ID: "cave"}},
+	Instances:  []game.Instance{{ID: "cave-run", MapID: "cave", MaxPlayers: 4, Waves: []game.Wave{{MonsterIDs: []string{"slime", "slime"}}}}},
+}
 
 func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
-	scene := world.NewScene("field", 50*time.Millisecond)
-	scene.Enter(world.NewMonster("slime", 4, 0, 12))
-	if err := scene.Start(ctx); err != nil {
+	field := world.NewScene("field", 50*time.Millisecond)
+	field.Enter(world.NewMonster("slime", 4, 0, 12))
+	if err := field.Start(ctx); err != nil {
+		log.Fatal(err)
+	}
+	party, err := game.NewParty("demo-party", "demo-hero", 8)
+	if err != nil {
 		log.Fatal(err)
 	}
 	handler := transport.NewWebSocketHandler(func(sessionCtx context.Context, conn *websocket.Conn) {
-		handleSession(sessionCtx, conn, scene)
+		handleSession(sessionCtx, conn, field, party)
 	})
 	server := transport.NewWSServer(":8080", "/game", handler)
 	if err := server.Start(ctx); err != nil {
@@ -36,8 +46,11 @@ func main() {
 	<-ctx.Done()
 }
 
-func handleSession(ctx context.Context, conn *websocket.Conn, scene *world.Scene) {
+func handleSession(ctx context.Context, conn *websocket.Conn, field *world.Scene, party *game.Party) {
 	playerID := ""
+	currentScene := field
+	drops := make([]godot.DropState, 0, 1)
+	inventory := map[string]int{}
 	for {
 		_, data, err := conn.Read(ctx)
 		if err != nil {
@@ -49,37 +62,102 @@ func handleSession(ctx context.Context, conn *websocket.Conn, scene *world.Scene
 		}
 		switch envelope.Type {
 		case godot.MessageLogin:
-			var login godot.LoginCommand
-			if json.Unmarshal(envelope.Payload, &login) != nil || login.Validate() != nil {
+			var command godot.LoginCommand
+			if json.Unmarshal(envelope.Payload, &command) != nil || command.Validate() != nil {
 				continue
 			}
-			playerID = login.PlayerID
-			if scene.Actor(playerID) == nil {
-				scene.Enter(world.PlayerEntity(playerID))
+			playerID = command.PlayerID
+			if currentScene.Actor(playerID) == nil {
+				currentScene.Enter(world.PlayerEntity(playerID))
 			}
-			sendSnapshot(ctx, conn, scene, playerID, 0)
+			sendSnapshot(ctx, conn, currentScene, playerID, 0, drops, inventory)
 		case godot.MessageInput:
 			var command godot.InputCommand
 			if json.Unmarshal(envelope.Payload, &command) != nil || command.PlayerID != playerID {
 				continue
 			}
-			if godot.ApplyInput(scene, command) != nil {
+			if godot.ApplyInput(currentScene, command) != nil {
 				continue
 			}
-			waitForInput(ctx, scene)
-			sendSnapshot(ctx, conn, scene, playerID, command.Sequence)
+			waitForInput(ctx, currentScene)
+			sendSnapshot(ctx, conn, currentScene, playerID, command.Sequence, drops, inventory)
 		case godot.MessageSkill:
 			var command godot.SkillCommand
 			if json.Unmarshal(envelope.Payload, &command) != nil || command.PlayerID != playerID {
 				continue
 			}
-			if godot.ApplySkill(scene, demoContent, command) != nil {
+			if godot.ApplySkill(currentScene, demoContent, command) != nil {
 				continue
 			}
-			waitForInput(ctx, scene)
-			sendSnapshot(ctx, conn, scene, playerID, command.Sequence)
+			waitForInput(ctx, currentScene)
+			if len(drops) == 0 {
+				if target := currentScene.Actor(command.TargetID); target != nil && !target.Alive() {
+					if drop, ok, err := resolveDemoDrop(command.TargetID); err == nil && ok {
+						x, y := target.Position()
+						drops = append(drops, godot.DropState{ID: "drop-1", ItemID: drop.ItemID, Quantity: 1, Position: godot.Position{X: x, Y: y}})
+					}
+				}
+			}
+			sendSnapshot(ctx, conn, currentScene, playerID, command.Sequence, drops, inventory)
+		case godot.MessagePickup:
+			var command godot.PickupCommand
+			if json.Unmarshal(envelope.Payload, &command) != nil || command.PlayerID != playerID || command.Validate() != nil {
+				continue
+			}
+			drops = pickupDrop(currentScene, playerID, command.DropID, drops, inventory)
+			sendSnapshot(ctx, conn, currentScene, playerID, command.Sequence, drops, inventory)
+		case godot.MessageParty:
+			var command godot.PartyCommand
+			if json.Unmarshal(envelope.Payload, &command) != nil || command.PlayerID != playerID || command.Validate() != nil {
+				continue
+			}
+			if party == nil || party.Add(playerID) != nil {
+				continue
+			}
+			response, err := godot.Encode(godot.MessageParty, godot.PartyState{LeaderID: party.LeaderID(), Members: party.Members()})
+			if err == nil {
+				_ = conn.Write(ctx, websocket.MessageText, response)
+			}
+		case godot.MessageInstance:
+			var command godot.InstanceCommand
+			if json.Unmarshal(envelope.Payload, &command) != nil || command.PlayerID != playerID || command.Validate() != nil {
+				continue
+			}
+			run, err := world.NewInstanceRunFromContent(demoContent, command.InstanceID, 50*time.Millisecond)
+			if err != nil || run.Scene().Start(ctx) != nil {
+				continue
+			}
+			currentScene.LeaveActor(playerID)
+			currentScene = run.Scene()
+			currentScene.Enter(world.PlayerEntity(playerID))
+			drops = drops[:0]
+			sendSnapshot(ctx, conn, currentScene, playerID, command.Sequence, drops, inventory)
 		}
 	}
+}
+
+func resolveDemoDrop(actorID string) (game.DropEntry, bool, error) {
+	if _, ok := demoContent.Monster(actorID); ok {
+		return world.ResolveMonsterDrop(demoContent, actorID, 0)
+	}
+	// 副本运行时 ID 中保留模板 ID，演示中统一使用 slime 模板。
+	return world.ResolveMonsterDrop(demoContent, "slime", 0)
+}
+
+func pickupDrop(scene *world.Scene, playerID, dropID string, drops []godot.DropState, inventory map[string]int) []godot.DropState {
+	player := scene.Actor(playerID)
+	if player == nil {
+		return drops
+	}
+	px, py := player.Position()
+	for index, drop := range drops {
+		if drop.ID != dropID || abs(px-drop.Position.X)+abs(py-drop.Position.Y) > 1 {
+			continue
+		}
+		inventory[drop.ItemID] += drop.Quantity
+		return append(drops[:index], drops[index+1:]...)
+	}
+	return drops
 }
 
 func waitForInput(ctx context.Context, scene *world.Scene) {
@@ -94,13 +172,25 @@ func waitForInput(ctx context.Context, scene *world.Scene) {
 	}
 }
 
-func sendSnapshot(ctx context.Context, conn *websocket.Conn, scene *world.Scene, playerID string, sequence uint64) {
+func sendSnapshot(ctx context.Context, conn *websocket.Conn, scene *world.Scene, playerID string, sequence uint64, drops []godot.DropState, inventory map[string]int) {
 	snapshot, err := godot.BuildStateSnapshot(scene, playerID, sequence)
 	if err != nil {
 		return
+	}
+	snapshot.Drops = append([]godot.DropState(nil), drops...)
+	snapshot.Inventory = make(map[string]int, len(inventory))
+	for itemID, quantity := range inventory {
+		snapshot.Inventory[itemID] = quantity
 	}
 	data, err := godot.Encode(godot.MessageSnapshot, snapshot)
 	if err == nil {
 		_ = conn.Write(ctx, websocket.MessageText, data)
 	}
+}
+
+func abs(value int) int {
+	if value < 0 {
+		return -value
+	}
+	return value
 }

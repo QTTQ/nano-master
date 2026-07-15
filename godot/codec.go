@@ -13,6 +13,9 @@ const (
 	MessageInput    MessageType = "input"
 	MessageSkill    MessageType = "skill"
 	MessageSnapshot MessageType = "snapshot"
+	MessagePickup   MessageType = "pickup"
+	MessageParty    MessageType = "party"
+	MessageInstance MessageType = "instance"
 )
 
 // Envelope 是 Godot 可直接 JSON 编解码的统一消息封装。

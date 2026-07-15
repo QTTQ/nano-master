@@ -42,6 +42,10 @@ type (
 	InputCommand      = godotprotocol.InputCommand
 	LoginCommand      = godotprotocol.LoginCommand
 	SkillCommand      = godotprotocol.SkillCommand
+	PickupCommand     = godotprotocol.PickupCommand
+	PartyCommand      = godotprotocol.PartyCommand
+	PartyState        = godotprotocol.PartyState
+	InstanceCommand   = godotprotocol.InstanceCommand
 	StateSnapshot     = godotprotocol.StateSnapshot
 	Prediction        = godotprotocol.Prediction
 	Position          = godotprotocol.Position

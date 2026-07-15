@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/QTTQ/nano-master/game"
 	"github.com/QTTQ/nano-master/godot"
 	"github.com/QTTQ/nano-master/transport"
 	"github.com/QTTQ/nano-master/world"
@@ -16,11 +17,15 @@ func TestGodotSessionLoginMoveAndSnapshot(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	scene := world.NewScene("field", time.Millisecond)
-	scene.Enter(world.NewMonster("slime", 2, 0, 5))
+	scene.Enter(world.NewMonster("slime", 2, 0, 3))
 	if err := scene.Start(ctx); err != nil {
 		t.Fatal(err)
 	}
-	server := httptest.NewServer(transport.NewWebSocketHandler(func(sessionCtx context.Context, conn *websocket.Conn) { handleSession(sessionCtx, conn, scene) }))
+	party, err := game.NewParty("party", "leader", 8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(transport.NewWebSocketHandler(func(sessionCtx context.Context, conn *websocket.Conn) { handleSession(sessionCtx, conn, scene, party) }))
 	defer server.Close()
 	conn, _, err := websocket.Dial(ctx, "ws"+server.URL[len("http"):], nil)
 	if err != nil {
@@ -62,11 +67,57 @@ func TestGodotSessionLoginMoveAndSnapshot(t *testing.T) {
 	}
 	foundDamaged := false
 	for _, actor := range snapshot.Actors {
-		if actor.ID == "slime" && actor.Health == 2 {
+		if actor.ID == "slime" && actor.Health == 0 {
 			foundDamaged = true
 		}
 	}
 	if !foundDamaged {
 		t.Fatalf("skill result missing from snapshot: %#v", snapshot.Actors)
+	}
+	if len(snapshot.Drops) != 1 || snapshot.Drops[0].ItemID != "slime-gel" {
+		t.Fatalf("drops = %#v", snapshot.Drops)
+	}
+	pickup, _ := godot.Encode(godot.MessagePickup, godot.PickupCommand{PlayerID: "hero", Sequence: 3, DropID: "drop-1"})
+	if err := conn.Write(ctx, websocket.MessageText, pickup); err != nil {
+		t.Fatal(err)
+	}
+	_, data, err = conn.Read(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := godot.Decode(data, godot.MessageSnapshot, &snapshot); err != nil {
+		t.Fatal(err)
+	}
+	if len(snapshot.Drops) != 0 || snapshot.Inventory["slime-gel"] != 1 {
+		t.Fatalf("snapshot = %#v", snapshot)
+	}
+	partyCommand, _ := godot.Encode(godot.MessageParty, godot.PartyCommand{PlayerID: "hero", Action: godot.PartyActionJoin})
+	if err := conn.Write(ctx, websocket.MessageText, partyCommand); err != nil {
+		t.Fatal(err)
+	}
+	_, data, err = conn.Read(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var partyState godot.PartyState
+	if err := godot.Decode(data, godot.MessageParty, &partyState); err != nil {
+		t.Fatal(err)
+	}
+	if len(partyState.Members) != 2 {
+		t.Fatalf("party = %#v", partyState)
+	}
+	instanceCommand, _ := godot.Encode(godot.MessageInstance, godot.InstanceCommand{PlayerID: "hero", Sequence: 4, InstanceID: "cave-run"})
+	if err := conn.Write(ctx, websocket.MessageText, instanceCommand); err != nil {
+		t.Fatal(err)
+	}
+	_, data, err = conn.Read(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := godot.Decode(data, godot.MessageSnapshot, &snapshot); err != nil {
+		t.Fatal(err)
+	}
+	if snapshot.SceneID != "cave-run" || len(snapshot.Actors) != 3 {
+		t.Fatalf("instance snapshot = %#v", snapshot)
 	}
 }

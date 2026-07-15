@@ -33,6 +33,76 @@ type SkillCommand struct {
 	SkillID  string `json:"skillId"`
 }
 
+// PickupCommand 请求拾取服务端快照中的一个场景掉落。
+type PickupCommand struct {
+	PlayerID string `json:"playerId"`
+	Sequence uint64 `json:"sequence"`
+	DropID   string `json:"dropId"`
+}
+
+// PartyAction 是 Godot 队伍命令动作。
+type PartyAction string
+
+const PartyActionJoin PartyAction = "join"
+
+// PartyCommand 请求执行轻量队伍动作。
+type PartyCommand struct {
+	PlayerID string      `json:"playerId"`
+	Action   PartyAction `json:"action"`
+}
+
+// Validate 校验队伍意图。
+func (command PartyCommand) Validate() error {
+	if command.PlayerID == "" {
+		return errors.New("party player id is required")
+	}
+	if command.Action != PartyActionJoin {
+		return errors.New("unsupported party action")
+	}
+	return nil
+}
+
+// PartyState 是返回给 Godot 的轻量队伍状态。
+type PartyState struct {
+	LeaderID string   `json:"leaderId"`
+	Members  []string `json:"members"`
+}
+
+// InstanceCommand 请求进入一个内容配置副本。
+type InstanceCommand struct {
+	PlayerID   string `json:"playerId"`
+	Sequence   uint64 `json:"sequence"`
+	InstanceID string `json:"instanceId"`
+}
+
+// Validate 校验副本进入意图。
+func (command InstanceCommand) Validate() error {
+	if command.PlayerID == "" {
+		return errors.New("instance player id is required")
+	}
+	if command.Sequence == 0 {
+		return errors.New("instance sequence must be positive")
+	}
+	if command.InstanceID == "" {
+		return errors.New("instance id is required")
+	}
+	return nil
+}
+
+// Validate 校验拾取意图。
+func (command PickupCommand) Validate() error {
+	if command.PlayerID == "" {
+		return errors.New("pickup player id is required")
+	}
+	if command.Sequence == 0 {
+		return errors.New("pickup sequence must be positive")
+	}
+	if command.DropID == "" {
+		return errors.New("pickup drop id is required")
+	}
+	return nil
+}
+
 // Validate 校验技能意图的稳定身份字段。
 func (command SkillCommand) Validate() error {
 	if command.PlayerID == "" {
@@ -64,12 +134,15 @@ func (command InputCommand) Validate() error {
 // StateSnapshot 是服务端发送给 Godot 的最小权威状态。
 // AcknowledgedSequence 让客户端丢弃已经被服务端消费的预测输入。
 type StateSnapshot struct {
-	Tick                 uint64       `json:"tick"`
-	AcknowledgedSequence uint64       `json:"acknowledgedSequence"`
-	Player               Position     `json:"player"`
-	Health               int          `json:"health"`
-	Alive                bool         `json:"alive"`
-	Actors               []ActorState `json:"actors"`
+	SceneID              string         `json:"sceneId"`
+	Tick                 uint64         `json:"tick"`
+	AcknowledgedSequence uint64         `json:"acknowledgedSequence"`
+	Player               Position       `json:"player"`
+	Health               int            `json:"health"`
+	Alive                bool           `json:"alive"`
+	Actors               []ActorState   `json:"actors"`
+	Drops                []DropState    `json:"drops"`
+	Inventory            map[string]int `json:"inventory"`
 }
 
 // ActorState 是 Godot 渲染和 AOI 实体管理使用的权威实体状态。
@@ -80,6 +153,14 @@ type ActorState struct {
 	Health   int      `json:"health"`
 	MaxHP    int      `json:"maxHP"`
 	Alive    bool     `json:"alive"`
+}
+
+// DropState 是 Godot 场景中可展示和拾取的权威掉落。
+type DropState struct {
+	ID       string   `json:"id"`
+	ItemID   string   `json:"itemId"`
+	Quantity int      `json:"quantity"`
+	Position Position `json:"position"`
 }
 
 // Position 是 Godot 同步协议使用的二维格子位置。

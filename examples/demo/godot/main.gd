@@ -9,6 +9,9 @@ var rendered := Vector2.ZERO
 var pending: Array[Dictionary] = []
 var logged_in := false
 var actors: Dictionary = {}
+var drops: Dictionary = {}
+var nearest_drop_id := ""
+var active_target_id := ""
 
 @onready var player: ColorRect = $Player
 @onready var status: Label = $Status
@@ -47,18 +50,22 @@ func send_envelope(message_type: String, payload: Dictionary) -> void:
 	socket.send_text(JSON.stringify({"type": message_type, "payload": payload}))
 
 func capture_skill() -> void:
-	if not Input.is_action_just_pressed("ui_accept"):
+	if not Input.is_action_just_pressed("ui_accept") or active_target_id == "":
 		return
 	sequence += 1
-	send_envelope("skill", {"playerId": player_id, "sequence": sequence, "targetId": "slime", "skillId": "slash"})
+	send_envelope("skill", {"playerId": player_id, "sequence": sequence, "targetId": active_target_id, "skillId": "slash"})
 
 func read_messages() -> void:
 	while socket.get_available_packet_count() > 0:
 		var message = JSON.parse_string(socket.get_packet().get_string_from_utf8())
 		if message is Dictionary and message.get("type") == "snapshot":
 			reconcile(message.get("payload", {}))
+		elif message is Dictionary and message.get("type") == "party":
+			var party_state: Dictionary = message.get("payload", {})
+			status.text = "Party: %s" % str(party_state.get("members", []))
 
 func reconcile(snapshot: Dictionary) -> void:
+	status.text = "Scene: %s | inventory: %s" % [snapshot.get("sceneId", ""), str(snapshot.get("inventory", {}))]
 	var acknowledged := int(snapshot.get("acknowledgedSequence", 0))
 	var authority: Dictionary = snapshot.get("player", {})
 	predicted = Vector2(float(authority.get("x", 0)), float(authority.get("y", 0)))
@@ -69,9 +76,11 @@ func reconcile(snapshot: Dictionary) -> void:
 			predicted += Vector2(float(command.get("moveX", 0)), float(command.get("moveY", 0)))
 	pending = remaining
 	update_actors(snapshot.get("actors", []))
+	update_drops(snapshot.get("drops", []))
 
 func update_actors(states: Array) -> void:
 	var visible := {}
+	active_target_id = ""
 	for state in states:
 		if not state is Dictionary:
 			continue
@@ -79,6 +88,8 @@ func update_actors(states: Array) -> void:
 		if actor_id == "" or actor_id == player_id:
 			continue
 		visible[actor_id] = true
+		if state.get("kind") == "monster" and bool(state.get("alive", true)) and active_target_id == "":
+			active_target_id = actor_id
 		if not actors.has(actor_id):
 			var node := ColorRect.new()
 			node.size = Vector2(24, 24)
@@ -92,3 +103,36 @@ func update_actors(states: Array) -> void:
 		if not visible.has(actor_id):
 			actors[actor_id].queue_free()
 			actors.erase(actor_id)
+
+func update_drops(states: Array) -> void:
+	nearest_drop_id = ""
+	for state in states:
+		if not state is Dictionary:
+			continue
+		var drop_id := str(state.get("id", ""))
+		if drop_id == "" or drops.has(drop_id):
+			if drop_id != "": nearest_drop_id = drop_id
+			continue
+		nearest_drop_id = drop_id
+		var node := ColorRect.new()
+		node.size = Vector2(14, 14)
+		node.color = Color(1, 0.85, 0.15)
+		var position_data: Dictionary = state.get("position", {})
+		node.position = Vector2(float(position_data.get("x", 0)), float(position_data.get("y", 0))) * CELL_SIZE + Vector2(465, 255)
+		add_child(node)
+		drops[drop_id] = node
+		status.text = "Dropped: %s" % state.get("itemId", "item")
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_G:
+		send_envelope("party", {"playerId": player_id, "action": "join"})
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_I:
+		sequence += 1
+		send_envelope("instance", {"playerId": player_id, "sequence": sequence, "instanceId": "cave-run"})
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_E and nearest_drop_id != "":
+		sequence += 1
+		send_envelope("pickup", {"playerId": player_id, "sequence": sequence, "dropId": nearest_drop_id})
+		if drops.has(nearest_drop_id):
+			drops[nearest_drop_id].queue_free()
+			drops.erase(nearest_drop_id)
+		nearest_drop_id = ""
