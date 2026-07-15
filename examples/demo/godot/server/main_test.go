@@ -25,7 +25,10 @@ func TestGodotSessionLoginMoveAndSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := httptest.NewServer(transport.NewWebSocketHandler(func(sessionCtx context.Context, conn *websocket.Conn) { handleSession(sessionCtx, conn, scene, party) }))
+	sessions := newSessionStore()
+	server := httptest.NewServer(transport.NewWebSocketHandler(func(sessionCtx context.Context, conn *websocket.Conn) {
+		handleSession(sessionCtx, ctx, conn, scene, party, sessions)
+	}))
 	defer server.Close()
 	conn, _, err := websocket.Dial(ctx, "ws"+server.URL[len("http"):], nil)
 	if err != nil {
@@ -119,5 +122,26 @@ func TestGodotSessionLoginMoveAndSnapshot(t *testing.T) {
 	}
 	if snapshot.SceneID != "cave-run" || len(snapshot.Actors) != 3 {
 		t.Fatalf("instance snapshot = %#v", snapshot)
+	}
+	if err := conn.Close(websocket.StatusNormalClosure, "reconnect"); err != nil {
+		t.Fatal(err)
+	}
+	conn2, _, err := websocket.Dial(ctx, "ws"+server.URL[len("http"):], nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn2.CloseNow()
+	if err := conn2.Write(ctx, websocket.MessageText, login); err != nil {
+		t.Fatal(err)
+	}
+	_, data, err = conn2.Read(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := godot.Decode(data, godot.MessageSnapshot, &snapshot); err != nil {
+		t.Fatal(err)
+	}
+	if snapshot.SceneID != "cave-run" || snapshot.Inventory["slime-gel"] != 1 {
+		t.Fatalf("reconnect snapshot = %#v", snapshot)
 	}
 }

@@ -12,17 +12,29 @@ var actors: Dictionary = {}
 var drops: Dictionary = {}
 var nearest_drop_id := ""
 var active_target_id := ""
+var reconnect_after := 0.0
 
 @onready var player: ColorRect = $Player
 @onready var status: Label = $Status
 
 func _ready() -> void:
+	connect_server()
+
+func connect_server() -> void:
+	socket = WebSocketPeer.new()
 	var error := socket.connect_to_url("ws://127.0.0.1:8080/game")
 	status.text = "Connecting" if error == OK else "Connection failed: %s" % error
+	logged_in = false
+	reconnect_after = 1.0
 
 func _process(delta: float) -> void:
 	socket.poll()
 	read_messages()
+	if socket.get_ready_state() == WebSocketPeer.STATE_CLOSED:
+		reconnect_after -= delta
+		if reconnect_after <= 0.0:
+			connect_server()
+		return
 	if socket.get_ready_state() == WebSocketPeer.STATE_OPEN:
 		if not logged_in:
 			send_envelope("login", {"playerId": player_id})

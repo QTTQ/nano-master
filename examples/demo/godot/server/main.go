@@ -35,8 +35,9 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	sessions := newSessionStore()
 	handler := transport.NewWebSocketHandler(func(sessionCtx context.Context, conn *websocket.Conn) {
-		handleSession(sessionCtx, conn, field, party)
+		handleSession(sessionCtx, ctx, conn, field, party, sessions)
 	})
 	server := transport.NewWSServer(":8080", "/game", handler)
 	if err := server.Start(ctx); err != nil {
@@ -46,11 +47,9 @@ func main() {
 	<-ctx.Done()
 }
 
-func handleSession(ctx context.Context, conn *websocket.Conn, field *world.Scene, party *game.Party) {
+func handleSession(ctx, lifecycleCtx context.Context, conn *websocket.Conn, field *world.Scene, party *game.Party, sessions *sessionStore) {
 	playerID := ""
-	currentScene := field
-	drops := make([]godot.DropState, 0, 1)
-	inventory := map[string]int{}
+	var state *playerSession
 	for {
 		_, data, err := conn.Read(ctx)
 		if err != nil {
@@ -67,46 +66,59 @@ func handleSession(ctx context.Context, conn *websocket.Conn, field *world.Scene
 				continue
 			}
 			playerID = command.PlayerID
-			if currentScene.Actor(playerID) == nil {
-				currentScene.Enter(world.PlayerEntity(playerID))
+			state = sessions.loadOrCreate(playerID, field)
+			if state.scene.Actor(playerID) == nil {
+				state.scene.Enter(world.PlayerEntity(playerID))
 			}
-			sendSnapshot(ctx, conn, currentScene, playerID, 0, drops, inventory)
+			sendSnapshot(ctx, conn, state.scene, playerID, 0, state.drops, state.inventory)
 		case godot.MessageInput:
+			if state == nil {
+				continue
+			}
 			var command godot.InputCommand
 			if json.Unmarshal(envelope.Payload, &command) != nil || command.PlayerID != playerID {
 				continue
 			}
-			if godot.ApplyInput(currentScene, command) != nil {
+			if godot.ApplyInput(state.scene, command) != nil {
 				continue
 			}
-			waitForInput(ctx, currentScene)
-			sendSnapshot(ctx, conn, currentScene, playerID, command.Sequence, drops, inventory)
+			waitForInput(ctx, state.scene)
+			sendSnapshot(ctx, conn, state.scene, playerID, command.Sequence, state.drops, state.inventory)
 		case godot.MessageSkill:
+			if state == nil {
+				continue
+			}
 			var command godot.SkillCommand
 			if json.Unmarshal(envelope.Payload, &command) != nil || command.PlayerID != playerID {
 				continue
 			}
-			if godot.ApplySkill(currentScene, demoContent, command) != nil {
+			if godot.ApplySkill(state.scene, demoContent, command) != nil {
 				continue
 			}
-			waitForInput(ctx, currentScene)
-			if len(drops) == 0 {
-				if target := currentScene.Actor(command.TargetID); target != nil && !target.Alive() {
+			waitForInput(ctx, state.scene)
+			if len(state.drops) == 0 {
+				if target := state.scene.Actor(command.TargetID); target != nil && !target.Alive() {
 					if drop, ok, err := resolveDemoDrop(command.TargetID); err == nil && ok {
 						x, y := target.Position()
-						drops = append(drops, godot.DropState{ID: "drop-1", ItemID: drop.ItemID, Quantity: 1, Position: godot.Position{X: x, Y: y}})
+						state.drops = append(state.drops, godot.DropState{ID: "drop-1", ItemID: drop.ItemID, Quantity: 1, Position: godot.Position{X: x, Y: y}})
 					}
 				}
 			}
-			sendSnapshot(ctx, conn, currentScene, playerID, command.Sequence, drops, inventory)
+			sendSnapshot(ctx, conn, state.scene, playerID, command.Sequence, state.drops, state.inventory)
 		case godot.MessagePickup:
+			if state == nil {
+				continue
+			}
 			var command godot.PickupCommand
 			if json.Unmarshal(envelope.Payload, &command) != nil || command.PlayerID != playerID || command.Validate() != nil {
 				continue
 			}
-			drops = pickupDrop(currentScene, playerID, command.DropID, drops, inventory)
-			sendSnapshot(ctx, conn, currentScene, playerID, command.Sequence, drops, inventory)
+			state.drops = pickupDrop(state.scene, playerID, command.DropID, state.drops, state.inventory)
+			sendSnapshot(ctx, conn, state.scene, playerID, command.Sequence, state.drops, state.inventory)
 		case godot.MessageParty:
+			if state == nil {
+				continue
+			}
 			var command godot.PartyCommand
 			if json.Unmarshal(envelope.Payload, &command) != nil || command.PlayerID != playerID || command.Validate() != nil {
 				continue
@@ -119,19 +131,22 @@ func handleSession(ctx context.Context, conn *websocket.Conn, field *world.Scene
 				_ = conn.Write(ctx, websocket.MessageText, response)
 			}
 		case godot.MessageInstance:
+			if state == nil {
+				continue
+			}
 			var command godot.InstanceCommand
 			if json.Unmarshal(envelope.Payload, &command) != nil || command.PlayerID != playerID || command.Validate() != nil {
 				continue
 			}
 			run, err := world.NewInstanceRunFromContent(demoContent, command.InstanceID, 50*time.Millisecond)
-			if err != nil || run.Scene().Start(ctx) != nil {
+			if err != nil || run.Scene().Start(lifecycleCtx) != nil {
 				continue
 			}
-			currentScene.LeaveActor(playerID)
-			currentScene = run.Scene()
-			currentScene.Enter(world.PlayerEntity(playerID))
-			drops = drops[:0]
-			sendSnapshot(ctx, conn, currentScene, playerID, command.Sequence, drops, inventory)
+			state.scene.LeaveActor(playerID)
+			state.scene = run.Scene()
+			state.scene.Enter(world.PlayerEntity(playerID))
+			state.drops = state.drops[:0]
+			sendSnapshot(ctx, conn, state.scene, playerID, command.Sequence, state.drops, state.inventory)
 		}
 	}
 }
@@ -140,7 +155,6 @@ func resolveDemoDrop(actorID string) (game.DropEntry, bool, error) {
 	if _, ok := demoContent.Monster(actorID); ok {
 		return world.ResolveMonsterDrop(demoContent, actorID, 0)
 	}
-	// 副本运行时 ID 中保留模板 ID，演示中统一使用 slime 模板。
 	return world.ResolveMonsterDrop(demoContent, "slime", 0)
 }
 
