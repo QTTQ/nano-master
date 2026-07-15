@@ -64,19 +64,23 @@
 - 本地预测、未确认输入重放、纠偏和插值。
 - RFC WebSocket 承载和端到端竞态测试。
 
-### M7 完整 Godot 验收 Demo：进行中
-
-已完成：
+### M7 完整 Godot 验收 Demo：完成
 
 - 登录、大地图移动、打怪、掉落、拾取和背包。
 - 组队、副本进入、波次状态和断线重连。
 - 外部 JSON 内容包。
 - 副本完成后返回大地图。
 - 从零替换地图、怪物、技能和副本的教程。
+- `gdlint` 静态检查通过。
+- Godot 4.7.1 无窗口加载编辑器和实际启动主场景通过。
 
-剩余验收：
+验收命令：
 
-- 使用真实 Godot 4 可执行文件运行并修正 GDScript/场景问题。
+```bash
+gdlint examples/demo/godot/main.gd
+godot --headless --path examples/demo/godot --editor --quit
+godot --headless --path examples/demo/godot --quit-after 5
+```
 
 ## 非目标
 

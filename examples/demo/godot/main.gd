@@ -53,7 +53,12 @@ func capture_input() -> void:
 	if movement == Vector2i.ZERO:
 		return
 	sequence += 1
-	var command := {"playerId": player_id, "sequence": sequence, "moveX": movement.x, "moveY": movement.y}
+	var command := {
+		"playerId": player_id,
+		"sequence": sequence,
+		"moveX": movement.x,
+		"moveY": movement.y,
+	}
 	pending.append(command)
 	predicted += Vector2(movement)
 	send_envelope("input", command)
@@ -65,7 +70,12 @@ func capture_skill() -> void:
 	if not Input.is_action_just_pressed("ui_accept") or active_target_id == "":
 		return
 	sequence += 1
-	send_envelope("skill", {"playerId": player_id, "sequence": sequence, "targetId": active_target_id, "skillId": "slash"})
+	send_envelope("skill", {
+		"playerId": player_id,
+		"sequence": sequence,
+		"targetId": active_target_id,
+		"skillId": "slash",
+	})
 
 func read_messages() -> void:
 	while socket.get_available_packet_count() > 0:
@@ -77,10 +87,16 @@ func read_messages() -> void:
 			status.text = "Party: %s" % str(party_state.get("members", []))
 
 func reconcile(snapshot: Dictionary) -> void:
-	status.text = "Scene: %s | inventory: %s" % [snapshot.get("sceneId", ""), str(snapshot.get("inventory", {}))]
+	status.text = "Scene: %s | inventory: %s" % [
+		snapshot.get("sceneId", ""),
+		str(snapshot.get("inventory", {})),
+	]
 	var instance_state = snapshot.get("instance")
 	if instance_state is Dictionary:
-		status.text += " | wave %s | completed %s" % [instance_state.get("wave", 1), instance_state.get("completed", false)]
+		status.text += " | wave %s | completed %s" % [
+			instance_state.get("wave", 1),
+			instance_state.get("completed", false),
+		]
 	var acknowledged := int(snapshot.get("acknowledgedSequence", 0))
 	var authority: Dictionary = snapshot.get("player", {})
 	predicted = Vector2(float(authority.get("x", 0)), float(authority.get("y", 0)))
@@ -103,7 +119,11 @@ func update_actors(states: Array) -> void:
 		if actor_id == "" or actor_id == player_id:
 			continue
 		visible[actor_id] = true
-		if state.get("kind") == "monster" and bool(state.get("alive", true)) and active_target_id == "":
+		if (
+			state.get("kind") == "monster"
+			and bool(state.get("alive", true))
+			and active_target_id == ""
+		):
 			active_target_id = actor_id
 		if not actors.has(actor_id):
 			var node := ColorRect.new()
@@ -112,7 +132,10 @@ func update_actors(states: Array) -> void:
 			add_child(node)
 			actors[actor_id] = node
 		var position_data: Dictionary = state.get("position", {})
-		actors[actor_id].position = Vector2(float(position_data.get("x", 0)), float(position_data.get("y", 0))) * CELL_SIZE + Vector2(460, 250)
+		actors[actor_id].position = Vector2(
+			float(position_data.get("x", 0)),
+			float(position_data.get("y", 0)),
+		) * CELL_SIZE + Vector2(460, 250)
 		actors[actor_id].visible = bool(state.get("alive", true))
 	for actor_id in actors.keys():
 		if not visible.has(actor_id):
@@ -133,7 +156,10 @@ func update_drops(states: Array) -> void:
 		node.size = Vector2(14, 14)
 		node.color = Color(1, 0.85, 0.15)
 		var position_data: Dictionary = state.get("position", {})
-		node.position = Vector2(float(position_data.get("x", 0)), float(position_data.get("y", 0))) * CELL_SIZE + Vector2(465, 255)
+		node.position = Vector2(
+			float(position_data.get("x", 0)),
+			float(position_data.get("y", 0)),
+		) * CELL_SIZE + Vector2(465, 255)
 		add_child(node)
 		drops[drop_id] = node
 		status.text = "Dropped: %s" % state.get("itemId", "item")
@@ -147,7 +173,13 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_R:
 		sequence += 1
 		send_envelope("return", {"playerId": player_id, "sequence": sequence})
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_E and nearest_drop_id != "":
+	if (
+		event is InputEventKey
+		and event.pressed
+		and not event.echo
+		and event.keycode == KEY_E
+		and nearest_drop_id != ""
+	):
 		sequence += 1
 		send_envelope("pickup", {"playerId": player_id, "sequence": sequence, "dropId": nearest_drop_id})
 		if drops.has(nearest_drop_id):

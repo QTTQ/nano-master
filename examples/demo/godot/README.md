@@ -22,3 +22,11 @@ go run ./examples/demo/godot/server
 副本完成后按 `R` 返回大地图。
 
 连接中断后客户端会自动重连；服务端按玩家 ID 恢复所在场景和背包快照。
+
+提交前可用以下命令检查项目；仓库已使用 Godot 4.7.1 验收通过：
+
+```bash
+gdlint examples/demo/godot/main.gd
+godot --headless --path examples/demo/godot --editor --quit
+godot --headless --path examples/demo/godot --quit-after 5
+```
