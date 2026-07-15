@@ -3,6 +3,7 @@ package app_test
 import (
 	"context"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -15,6 +16,30 @@ import (
 	"github.com/QTTQ/nano-master/social"
 	"github.com/QTTQ/nano-master/trade"
 )
+
+func TestZeroValueAppCreatesOneRuntimeConcurrently(t *testing.T) {
+	var application app.App
+	results := make(chan *rt.Runtime, 32)
+	var group sync.WaitGroup
+	for range 32 {
+		group.Add(1)
+		go func() { defer group.Done(); results <- application.Runtime() }()
+	}
+	group.Wait()
+	close(results)
+	var first *rt.Runtime
+	for runtime := range results {
+		if runtime == nil {
+			t.Fatal("expected zero-value App to create runtime")
+		}
+		if first == nil {
+			first = runtime
+		}
+		if runtime != first {
+			t.Fatal("expected one runtime instance")
+		}
+	}
+}
 
 type appTradeArchiveRepositoryStub struct {
 	saved map[string]trade.ArchiveRecord

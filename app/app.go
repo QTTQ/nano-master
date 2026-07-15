@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	"github.com/QTTQ/nano-master/achievements"
@@ -30,8 +31,19 @@ import (
 
 // App 是 MMO 服务端进程的组合根。
 type App struct {
-	cfg     Config
-	runtime *rt.Runtime
+	cfg         Config
+	runtime     *rt.Runtime
+	runtimeOnce sync.Once
+}
+
+// runtimeOrCreate 统一零值 App 的运行时初始化，避免并发调用创建多个实例。
+func (a *App) runtimeOrCreate() *rt.Runtime {
+	a.runtimeOnce.Do(func() {
+		if a.runtime == nil {
+			a.runtime = rt.New()
+		}
+	})
+	return a.runtime
 }
 
 // New 创建应用实例。
@@ -44,10 +56,7 @@ func New(cfg Config) *App {
 
 // Start 启动应用。
 func (a *App) Start(ctx context.Context) error {
-	if a.runtime == nil {
-		a.runtime = rt.New()
-	}
-	return a.runtime.Start(ctx)
+	return a.runtimeOrCreate().Start(ctx)
 }
 
 // Stop 停止应用。
@@ -70,7 +79,7 @@ func (a *App) Done() <-chan struct{} {
 
 // Runtime 返回应用持有的运行时实例。
 func (a *App) Runtime() *rt.Runtime {
-	return a.runtime
+	return a.runtimeOrCreate()
 }
 
 // Inventory 返回应用持有的背包服务。

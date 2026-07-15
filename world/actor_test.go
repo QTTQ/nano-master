@@ -5,9 +5,30 @@ import (
 	"testing"
 	"time"
 
+	"github.com/QTTQ/nano-master/game"
 	"github.com/QTTQ/nano-master/player"
 	"github.com/QTTQ/nano-master/world"
 )
+
+func TestNewMonsterFromContentUsesConfiguredStatsAndPosition(t *testing.T) {
+	monster, err := world.NewMonsterFromContent(game.Monster{ID: "slime", MaxHP: 20, SpawnX: 3, SpawnY: 4})
+	if err != nil {
+		t.Fatalf("new monster from content: %v", err)
+	}
+	if monster.ID() != "slime" || monster.MaxHealth() != 20 {
+		t.Fatalf("unexpected monster: %#v", monster)
+	}
+}
+
+func TestNewAttackCommandFromContentUsesSkillDamage(t *testing.T) {
+	command, err := world.NewAttackCommandFromContent("target", game.Skill{ID: "slash", Damage: 12})
+	if err != nil {
+		t.Fatalf("new attack command: %v", err)
+	}
+	if command.SkillID != "slash" || command.Damage != 12 {
+		t.Fatalf("unexpected command: %#v", command)
+	}
+}
 
 func TestSceneTracksActorsNotRawPlayers(t *testing.T) {
 	scene := world.NewScene("scene-actors", 20*time.Millisecond)

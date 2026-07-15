@@ -155,6 +155,9 @@ func (s *Scene) ID() string {
 // Start 启动场景 Tick 循环。
 // 同一个场景实例只允许启动一次，避免重复创建多个定时器导致逻辑重放。
 func (s *Scene) Start(ctx context.Context) error {
+	if s.interval <= 0 {
+		return errors.New("scene interval must be positive")
+	}
 	s.mu.Lock()
 	if s.started {
 		s.mu.Unlock()

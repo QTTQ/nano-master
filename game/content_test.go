@@ -1,0 +1,93 @@
+package game
+
+import (
+	"testing"
+)
+
+func TestContentValidateRequiresUniqueMapAndMonsterIDs(t *testing.T) {
+	content := Content{
+		Maps:     []Map{{ID: "field"}, {ID: "field"}},
+		Monsters: []Monster{{ID: "slime"}, {ID: "slime"}},
+	}
+	if err := content.Validate(); err == nil {
+		t.Fatal("expected duplicate content IDs to be rejected")
+	}
+}
+
+func TestContentValidateRequiresReferencedSkillAndDropTable(t *testing.T) {
+	content := Content{
+		Monsters: []Monster{{ID: "slime", MaxHP: 1, Skills: []string{"missing-skill"}, DropTableID: "missing-drop"}},
+	}
+	if err := content.Validate(); err == nil {
+		t.Fatal("expected missing content references to be rejected")
+	}
+}
+
+func TestLoadDecodesAndValidatesContent(t *testing.T) {
+	content, err := Load([]byte(`{"maps":[{"id":"field"}],"skills":[{"id":"slash","damage":1}],"dropTables":[{"id":"slime-drop"}],"monsters":[{"id":"slime","maxHP":10,"skills":["slash"],"dropTableId":"slime-drop"}]}`))
+	if err != nil {
+		t.Fatalf("load content: %v", err)
+	}
+	if len(content.Monsters) != 1 || content.Monsters[0].ID != "slime" {
+		t.Fatalf("unexpected content: %#v", content)
+	}
+}
+
+func TestContentValidateRequiresPositiveMonsterHealth(t *testing.T) {
+	if err := (Content{Monsters: []Monster{{ID: "slime"}}}).Validate(); err == nil {
+		t.Fatal("expected missing monster health to be rejected")
+	}
+}
+
+func TestContentValidateRejectsDropEntryWithInvalidWeight(t *testing.T) {
+	content := Content{DropTables: []DropTable{{ID: "slime-drop", Entries: []DropEntry{{ItemID: "coin", Weight: 0}}}}}
+	if err := content.Validate(); err == nil {
+		t.Fatal("expected invalid drop weight to be rejected")
+	}
+}
+
+func TestContentValidateRejectsMonsterWithUnknownAI(t *testing.T) {
+	content := Content{Monsters: []Monster{{ID: "slime", MaxHP: 1, AIID: "missing-ai"}}}
+	if err := content.Validate(); err == nil {
+		t.Fatal("expected unknown AI to be rejected")
+	}
+}
+
+func TestContentValidateRejectsSkillWithoutDamage(t *testing.T) {
+	if err := (Content{Skills: []Skill{{ID: "slash"}}}).Validate(); err == nil {
+		t.Fatal("expected skill damage to be required")
+	}
+}
+
+func TestContentSkillReturnsCopyOfNamedDefinition(t *testing.T) {
+	content := Content{Skills: []Skill{{ID: "slash", Damage: 3}}}
+	skill, ok := content.Skill("slash")
+	if !ok || skill.Damage != 3 {
+		t.Fatalf("skill = %#v, ok = %v", skill, ok)
+	}
+}
+
+func TestContentValidateRejectsAIWithUnknownAttackSkill(t *testing.T) {
+	content := Content{AIs: []AI{{ID: "slime-ai", AggroRange: 2, AttackSkillID: "missing"}}}
+	if err := content.Validate(); err == nil {
+		t.Fatal("expected unknown AI attack skill to be rejected")
+	}
+}
+
+func TestDropTablePickUsesConfiguredWeights(t *testing.T) {
+	table := DropTable{ID: "slime-drop", Entries: []DropEntry{{ItemID: "coin", Weight: 2}, {ItemID: "gem", Weight: 1}}}
+	item, ok := table.Pick(2)
+	if !ok || item.ItemID != "gem" {
+		t.Fatalf("item = %#v, ok = %v", item, ok)
+	}
+}
+
+func TestContentValidateRejectsInstanceWithUnknownWaveMonster(t *testing.T) {
+	content := Content{
+		Maps:      []Map{{ID: "cave"}},
+		Instances: []Instance{{ID: "cave-run", MapID: "cave", MaxPlayers: 4, Waves: []Wave{{MonsterIDs: []string{"missing"}}}}},
+	}
+	if err := content.Validate(); err == nil {
+		t.Fatal("expected unknown wave monster to be rejected")
+	}
+}

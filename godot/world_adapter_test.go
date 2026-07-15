@@ -1,0 +1,52 @@
+package godot
+
+import (
+	"testing"
+	"time"
+
+	"github.com/QTTQ/nano-master/game"
+	"github.com/QTTQ/nano-master/world"
+)
+
+func TestApplyInputQueuesAuthoritativeWorldMove(t *testing.T) {
+	scene := world.NewScene("field", time.Millisecond)
+	scene.Enter(world.PlayerEntity("hero"))
+	if err := ApplyInput(scene, InputCommand{PlayerID: "hero", Sequence: 1, MoveX: 1}); err != nil {
+		t.Fatalf("apply input: %v", err)
+	}
+	if scene.PendingCommandCount() != 1 {
+		t.Fatal("expected one queued world command")
+	}
+}
+
+func TestApplySkillQueuesConfiguredAuthoritativeAttack(t *testing.T) {
+	scene := world.NewScene("field", time.Millisecond)
+	scene.Enter(world.PlayerEntity("hero"))
+	scene.Enter(world.NewMonster("slime", 1, 0, 5))
+	content := game.Content{Skills: []game.Skill{{ID: "slash", Damage: 3}}}
+	if err := ApplySkill(scene, content, SkillCommand{PlayerID: "hero", Sequence: 1, TargetID: "slime", SkillID: "slash"}); err != nil {
+		t.Fatal(err)
+	}
+	if scene.PendingCommandCount() != 1 {
+		t.Fatal("expected queued attack")
+	}
+}
+
+func TestBuildStateSnapshotUsesAuthoritativeWorldActor(t *testing.T) {
+	scene := world.NewScene("field", time.Millisecond)
+	scene.Enter(world.PlayerEntity("hero"))
+	if err := ApplyInput(scene, InputCommand{PlayerID: "hero", Sequence: 7, MoveX: 1}); err != nil {
+		t.Fatalf("apply input: %v", err)
+	}
+
+	snapshot, err := BuildStateSnapshot(scene, "hero", 7)
+	if err != nil {
+		t.Fatalf("build snapshot: %v", err)
+	}
+	if snapshot.AcknowledgedSequence != 7 {
+		t.Fatalf("ack = %d, want 7", snapshot.AcknowledgedSequence)
+	}
+	if snapshot.Player != (Position{}) {
+		t.Fatalf("snapshot used unprocessed input: %#v", snapshot.Player)
+	}
+}

@@ -68,6 +68,26 @@ func TestSceneRejectsDuplicateStart(t *testing.T) {
 	}
 }
 
+func TestSceneStartRejectsNonPositiveInterval(t *testing.T) {
+	scene := world.NewScene("invalid-interval", 0)
+	if err := scene.Start(context.Background()); err == nil {
+		t.Fatal("expected invalid interval error")
+	}
+}
+
+func TestWorldAndZoneIgnoreNilChildren(t *testing.T) {
+	w := world.NewWorld()
+	w.AddZone(nil)
+	if len(w.Zones()) != 0 {
+		t.Fatal("nil zone was added")
+	}
+	zone := world.NewZone("zone")
+	zone.AddScene(nil)
+	if len(zone.Scenes()) != 0 {
+		t.Fatal("nil scene was added")
+	}
+}
+
 type tickDriver struct {
 	ticks atomic.Int64
 }
