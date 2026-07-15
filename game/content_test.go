@@ -24,7 +24,7 @@ func TestContentValidateRequiresReferencedSkillAndDropTable(t *testing.T) {
 }
 
 func TestLoadDecodesAndValidatesContent(t *testing.T) {
-	content, err := Load([]byte(`{"maps":[{"id":"field"}],"skills":[{"id":"slash","damage":1}],"dropTables":[{"id":"slime-drop"}],"monsters":[{"id":"slime","maxHP":10,"skills":["slash"],"dropTableId":"slime-drop"}]}`))
+	content, err := Load([]byte(`{"maps":[{"id":"field","width":8,"height":8,"spawn":{"x":1,"y":1}}],"skills":[{"id":"slash","damage":1}],"dropTables":[{"id":"slime-drop"}],"monsters":[{"id":"slime","maxHP":10,"skills":["slash"],"dropTableId":"slime-drop"}]}`))
 	if err != nil {
 		t.Fatalf("load content: %v", err)
 	}
@@ -84,7 +84,7 @@ func TestDropTablePickUsesConfiguredWeights(t *testing.T) {
 
 func TestContentValidateRejectsInstanceWithUnknownWaveMonster(t *testing.T) {
 	content := Content{
-		Maps:      []Map{{ID: "cave"}},
+		Maps:      []Map{{ID: "cave", Width: 8, Height: 8}},
 		Instances: []Instance{{ID: "cave-run", MapID: "cave", MaxPlayers: 4, Waves: []Wave{{MonsterIDs: []string{"missing"}}}}},
 	}
 	if err := content.Validate(); err == nil {

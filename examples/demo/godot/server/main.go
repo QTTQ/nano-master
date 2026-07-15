@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	_ "embed"
 	"encoding/json"
 	"log"
 	"os/signal"
@@ -15,19 +16,31 @@ import (
 	"github.com/coder/websocket"
 )
 
-var demoContent = game.Content{
-	Skills:     []game.Skill{{ID: "slash", Damage: 3}},
-	Monsters:   []game.Monster{{ID: "slime", MaxHP: 12, DropTableID: "slime-drop"}},
-	DropTables: []game.DropTable{{ID: "slime-drop", Entries: []game.DropEntry{{ItemID: "slime-gel", Weight: 1}}}},
-	Maps:       []game.Map{{ID: "cave"}},
-	Instances:  []game.Instance{{ID: "cave-run", MapID: "cave", MaxPlayers: 4, Waves: []game.Wave{{MonsterIDs: []string{"slime", "slime"}}}}},
-}
+//go:embed content.json
+var demoContentJSON []byte
+
+func loadDemoContent() (game.Content, error) { return game.Load(demoContentJSON) }
 
 func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
-	field := world.NewScene("field", 50*time.Millisecond)
-	field.Enter(world.NewMonster("slime", 4, 0, 12))
+	content, err := loadDemoContent()
+	if err != nil {
+		log.Fatal(err)
+	}
+	fieldDefinition, ok := content.Map("field")
+	if !ok {
+		log.Fatal("field map content not found")
+	}
+	field, err := world.NewSceneFromMapContent(fieldDefinition, 50*time.Millisecond)
+	if err != nil {
+		log.Fatal(err)
+	}
+	monster, err := world.NewMonsterFromContent(content.Monsters[0])
+	if err != nil {
+		log.Fatal(err)
+	}
+	field.Enter(monster)
 	if err := field.Start(ctx); err != nil {
 		log.Fatal(err)
 	}
@@ -37,7 +50,7 @@ func main() {
 	}
 	sessions := newSessionStore()
 	handler := transport.NewWebSocketHandler(func(sessionCtx context.Context, conn *websocket.Conn) {
-		handleSession(sessionCtx, ctx, conn, field, party, sessions)
+		handleSession(sessionCtx, ctx, conn, field, content, party, sessions)
 	})
 	server := transport.NewWSServer(":8080", "/game", handler)
 	if err := server.Start(ctx); err != nil {
@@ -47,7 +60,7 @@ func main() {
 	<-ctx.Done()
 }
 
-func handleSession(ctx, lifecycleCtx context.Context, conn *websocket.Conn, field *world.Scene, party *game.Party, sessions *sessionStore) {
+func handleSession(ctx, lifecycleCtx context.Context, conn *websocket.Conn, field *world.Scene, content game.Content, party *game.Party, sessions *sessionStore) {
 	playerID := ""
 	var state *playerSession
 	for {
@@ -92,13 +105,13 @@ func handleSession(ctx, lifecycleCtx context.Context, conn *websocket.Conn, fiel
 			if json.Unmarshal(envelope.Payload, &command) != nil || command.PlayerID != playerID {
 				continue
 			}
-			if godot.ApplySkill(state.scene, demoContent, command) != nil {
+			if godot.ApplySkill(state.scene, content, command) != nil {
 				continue
 			}
 			waitForInput(ctx, state.scene)
 			if len(state.drops) == 0 {
 				if target := state.scene.Actor(command.TargetID); target != nil && !target.Alive() {
-					if drop, ok, err := resolveDemoDrop(command.TargetID); err == nil && ok {
+					if drop, ok, err := resolveDemoDrop(content, command.TargetID); err == nil && ok {
 						x, y := target.Position()
 						state.drops = append(state.drops, godot.DropState{ID: "drop-1", ItemID: drop.ItemID, Quantity: 1, Position: godot.Position{X: x, Y: y}})
 					}
@@ -138,7 +151,7 @@ func handleSession(ctx, lifecycleCtx context.Context, conn *websocket.Conn, fiel
 			if json.Unmarshal(envelope.Payload, &command) != nil || command.PlayerID != playerID || command.Validate() != nil {
 				continue
 			}
-			run, err := world.NewInstanceRunFromContent(demoContent, command.InstanceID, 50*time.Millisecond)
+			run, err := world.NewInstanceRunFromContent(content, command.InstanceID, 50*time.Millisecond)
 			if err != nil || run.Scene().Start(lifecycleCtx) != nil {
 				continue
 			}
@@ -151,11 +164,11 @@ func handleSession(ctx, lifecycleCtx context.Context, conn *websocket.Conn, fiel
 	}
 }
 
-func resolveDemoDrop(actorID string) (game.DropEntry, bool, error) {
-	if _, ok := demoContent.Monster(actorID); ok {
-		return world.ResolveMonsterDrop(demoContent, actorID, 0)
+func resolveDemoDrop(content game.Content, actorID string) (game.DropEntry, bool, error) {
+	if _, ok := content.Monster(actorID); ok {
+		return world.ResolveMonsterDrop(content, actorID, 0)
 	}
-	return world.ResolveMonsterDrop(demoContent, "slime", 0)
+	return world.ResolveMonsterDrop(content, "slime", 0)
 }
 
 func pickupDrop(scene *world.Scene, playerID, dropID string, drops []godot.DropState, inventory map[string]int) []godot.DropState {

@@ -38,6 +38,16 @@ func (c Content) Monster(id string) (Monster, bool) {
 	return Monster{}, false
 }
 
+// Map 返回指定 ID 的地图定义副本。
+func (c Content) Map(id string) (Map, bool) {
+	for _, definition := range c.Maps {
+		if definition.ID == id {
+			return definition, true
+		}
+	}
+	return Map{}, false
+}
+
 // AI 返回指定 ID 的 AI 定义副本。
 func (c Content) AI(id string) (AI, bool) {
 	for _, ai := range c.AIs {
@@ -81,7 +91,17 @@ type Content struct {
 
 // Map 描述可被 world 实例化的地图定义。
 type Map struct {
-	ID string `json:"id"`
+	ID      string  `json:"id"`
+	Width   int     `json:"width"`
+	Height  int     `json:"height"`
+	Blocked []Point `json:"blocked"`
+	Spawn   Point   `json:"spawn"`
+}
+
+// Point 是内容配置使用的二维格子坐标。
+type Point struct {
+	X int `json:"x"`
+	Y int `json:"y"`
 }
 
 // Monster 描述怪物模板的最小身份定义。
@@ -156,6 +176,19 @@ func (t DropTable) Pick(roll int) (DropEntry, bool) {
 func (c Content) Validate() error {
 	if err := validateUniqueIDs("map", mapIDs(c.Maps)); err != nil {
 		return err
+	}
+	for _, definition := range c.Maps {
+		if definition.Width <= 0 || definition.Height <= 0 {
+			return fmt.Errorf("map %q dimensions must be positive", definition.ID)
+		}
+		if !pointInMap(definition.Spawn, definition) {
+			return fmt.Errorf("map %q spawn is out of bounds", definition.ID)
+		}
+		for _, point := range definition.Blocked {
+			if !pointInMap(point, definition) {
+				return fmt.Errorf("map %q blocked point is out of bounds", definition.ID)
+			}
+		}
 	}
 	if err := validateUniqueIDs("monster", monsterIDs(c.Monsters)); err != nil {
 		return err
@@ -305,4 +338,8 @@ func validateUniqueIDs(kind string, ids []string) error {
 		return errors.New("content kind is required")
 	}
 	return nil
+}
+
+func pointInMap(point Point, definition Map) bool {
+	return point.X >= 0 && point.Y >= 0 && point.X < definition.Width && point.Y < definition.Height
 }

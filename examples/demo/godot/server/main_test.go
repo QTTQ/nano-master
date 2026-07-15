@@ -26,8 +26,12 @@ func TestGodotSessionLoginMoveAndSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	sessions := newSessionStore()
+	content, err := loadDemoContent()
+	if err != nil {
+		t.Fatal(err)
+	}
 	server := httptest.NewServer(transport.NewWebSocketHandler(func(sessionCtx context.Context, conn *websocket.Conn) {
-		handleSession(sessionCtx, ctx, conn, scene, party, sessions)
+		handleSession(sessionCtx, ctx, conn, scene, content, party, sessions)
 	}))
 	defer server.Close()
 	conn, _, err := websocket.Dial(ctx, "ws"+server.URL[len("http"):], nil)

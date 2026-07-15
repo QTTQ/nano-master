@@ -10,7 +10,7 @@ import (
 
 func TestNewInstanceSceneFromContentCreatesFirstWave(t *testing.T) {
 	content := game.Content{
-		Maps:      []game.Map{{ID: "cave"}},
+		Maps:      []game.Map{{ID: "cave", Width: 8, Height: 8}},
 		Monsters:  []game.Monster{{ID: "slime", MaxHP: 5}},
 		Instances: []game.Instance{{ID: "cave-run", MapID: "cave", MaxPlayers: 4, Waves: []game.Wave{{MonsterIDs: []string{"slime", "slime"}}}}},
 	}
@@ -25,7 +25,7 @@ func TestNewInstanceSceneFromContentCreatesFirstWave(t *testing.T) {
 
 func TestInstanceRunAdvancesAfterCurrentWaveDies(t *testing.T) {
 	content := game.Content{
-		Maps:     []game.Map{{ID: "cave"}},
+		Maps:     []game.Map{{ID: "cave", Width: 8, Height: 8}},
 		Monsters: []game.Monster{{ID: "slime", MaxHP: 1}, {ID: "boss", MaxHP: 10}},
 		Instances: []game.Instance{{ID: "cave-run", MapID: "cave", MaxPlayers: 4, Waves: []game.Wave{
 			{MonsterIDs: []string{"slime"}}, {MonsterIDs: []string{"boss"}},

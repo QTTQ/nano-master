@@ -23,7 +23,7 @@ func TestRootPackageExposesMinimalGamePath(t *testing.T) {
 }
 
 func TestLoadContentFromRoot(t *testing.T) {
-	content, err := nano.LoadContent([]byte(`{"maps":[{"id":"field"}]}`))
+	content, err := nano.LoadContent([]byte(`{"maps":[{"id":"field","width":8,"height":8,"spawn":{"x":1,"y":1}}]}`))
 	if err != nil || len(content.Maps) != 1 {
 		t.Fatalf("content=%#v err=%v", content, err)
 	}

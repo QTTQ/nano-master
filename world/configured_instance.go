@@ -31,7 +31,15 @@ func NewInstanceRunFromContent(content game.Content, instanceID string, interval
 	if !ok {
 		return nil, errors.New("instance content not found")
 	}
-	run := &InstanceRun{content: content, definition: instance, scene: NewScene(instance.ID, interval)}
+	mapDefinition, ok := content.Map(instance.MapID)
+	if !ok {
+		return nil, errors.New("instance map content not found")
+	}
+	scene, err := newSceneFromMapContentWithID(instance.ID, mapDefinition, interval)
+	if err != nil {
+		return nil, err
+	}
+	run := &InstanceRun{content: content, definition: instance, scene: scene}
 	if err := run.spawnWaveLocked(0); err != nil {
 		return nil, err
 	}

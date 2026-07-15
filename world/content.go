@@ -2,9 +2,30 @@ package world
 
 import (
 	"errors"
+	"time"
 
 	"github.com/QTTQ/nano-master/game"
+	"github.com/QTTQ/nano-master/world/navigation"
 )
+
+// NewSceneFromMapContent 按地图内容创建带导航阻挡和玩家出生点的权威场景。
+func NewSceneFromMapContent(definition game.Map, interval time.Duration) (*Scene, error) {
+	return newSceneFromMapContentWithID(definition.ID, definition, interval)
+}
+
+func newSceneFromMapContentWithID(sceneID string, definition game.Map, interval time.Duration) (*Scene, error) {
+	if sceneID == "" || definition.ID == "" || definition.Width <= 0 || definition.Height <= 0 {
+		return nil, errors.New("valid map content is required")
+	}
+	blocked := make([]navigation.Coord, 0, len(definition.Blocked))
+	for _, point := range definition.Blocked {
+		blocked = append(blocked, navigation.Coord{X: point.X, Y: point.Y})
+	}
+	scene := NewScene(sceneID, interval)
+	scene.SetNavigationGrid(navigation.NewGridMap(definition.Width, definition.Height, blocked))
+	scene.SetPlayerSpawnPoints([]navigation.Coord{{X: definition.Spawn.X, Y: definition.Spawn.Y}})
+	return scene, nil
+}
 
 // NewMonsterFromContent 将内容包中的怪物模板转换为可进入权威场景的实体。
 // 这里不保留模板指针，保证运行时实体变化不会反向污染共享内容配置。
