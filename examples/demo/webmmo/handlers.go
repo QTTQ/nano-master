@@ -9,8 +9,9 @@ import (
 	"strings"
 	"time"
 
-	nano "github.com/QTTQ/nano-master"
 	"github.com/QTTQ/nano-master/instances"
+	"github.com/QTTQ/nano-master/inventory"
+	"github.com/QTTQ/nano-master/mail"
 )
 
 const sessionHeader = "X-Demo-Session"
@@ -316,7 +317,7 @@ func (d *demoServer) handleClaimMail(w http.ResponseWriter, r *http.Request) {
 	}
 	mailID := strings.TrimSpace(req.MailID)
 	if mailID == "" {
-		for _, msg := range d.runtime.Mail().List(session.PlayerID, nano.MailInboxQuery{UnclaimedOnly: true}) {
+		for _, msg := range d.runtime.Mail().List(session.PlayerID, mail.InboxQuery{UnclaimedOnly: true}) {
 			if len(msg.Attachments) == 0 {
 				continue
 			}
@@ -480,9 +481,9 @@ func (d *demoServer) sendDemoReward(_ context.Context, playerID string) error {
 		return err
 	}
 
-	message := nano.NewMailMessage("补给已送达", "已发放一份演示奖励，可在右侧面板查看。")
-	message.Attachments = []nano.ItemStack{
-		nano.NewItemStack("gem", 3),
+	message := mail.Message{Subject: "补给已送达", Body: "已发放一份演示奖励，可在右侧面板查看。"}
+	message.Attachments = []inventory.ItemStack{
+		{ItemID: "gem", Quantity: 3},
 	}
 	_, err := d.runtime.SendMail(playerID, message)
 	return err

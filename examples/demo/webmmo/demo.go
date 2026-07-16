@@ -9,8 +9,11 @@ import (
 	"time"
 
 	nano "github.com/QTTQ/nano-master"
+	"github.com/QTTQ/nano-master/app"
 	"github.com/QTTQ/nano-master/economy"
 	"github.com/QTTQ/nano-master/instances"
+	"github.com/QTTQ/nano-master/inventory"
+	"github.com/QTTQ/nano-master/mail"
 	"github.com/QTTQ/nano-master/matchmaking"
 	"github.com/QTTQ/nano-master/runtime"
 	"github.com/QTTQ/nano-master/skills"
@@ -30,15 +33,15 @@ var demoInstanceVictoryReward = economy.Reward{
 	Currencies: []economy.Currency{
 		{CurrencyID: "gold", Amount: 300},
 	},
-	Items: []nano.ItemStack{
-		nano.NewItemStack("gem", 1),
+	Items: []inventory.ItemStack{
+		{ItemID: "gem", Quantity: 1},
 	},
 }
 
 // demoServer 负责装配浏览器 Demo 需要的最小运行时环境。
 // 它把世界、会话和后续 HTTP 入口收拢在一个对象里，避免示例代码散落成多处全局状态。
 type demoServer struct {
-	app      *nano.App
+	app      *app.App
 	runtime  *runtime.Runtime
 	ctx      context.Context
 	cancel   context.CancelFunc
@@ -68,7 +71,7 @@ func newTestDemo(t *testing.T) *demoServer {
 
 func newDemoServer() (*demoServer, error) {
 	ctx, cancel := context.WithCancel(context.Background())
-	app := nano.New(nano.Config{})
+	app := app.New(app.Config{})
 	if err := app.Start(ctx); err != nil {
 		cancel()
 		return nil, err
@@ -260,7 +263,7 @@ func (d *demoServer) buildState(sessionID string) (demoState, error) {
 		Scene:        snapshot,
 		Instance:     d.buildInstanceView(session.PlayerID),
 		Inventory:    d.runtime.Inventory().Snapshot(session.PlayerID),
-		Mailbox:      d.runtime.Mail().List(session.PlayerID, nano.MailInboxQuery{}),
+		Mailbox:      d.runtime.Mail().List(session.PlayerID, mail.InboxQuery{}),
 		Stats:        d.runtime.Stats().Snapshot(session.PlayerID),
 		Skills:       d.runtime.Skills().Snapshot(session.PlayerID),
 		Buffs:        d.runtime.Buffs().Snapshot(session.PlayerID),
@@ -448,7 +451,7 @@ func (d *demoServer) spawnDemoInstanceBoss(zoneID, sceneID string) {
 }
 
 func (d *demoServer) setupDemoPlayer(playerID string) {
-	d.runtime.Skills().SetDefinition("fireball", nano.SkillDefinition{
+	d.runtime.Skills().SetDefinition("fireball", skills.Definition{
 		SkillID:        "fireball",
 		Cooldown:       800 * time.Millisecond,
 		SharedCooldown: 250 * time.Millisecond,

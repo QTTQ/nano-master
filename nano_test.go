@@ -1,6 +1,7 @@
 package nano_test
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -8,17 +9,36 @@ import (
 )
 
 func TestRootPackageExposesMinimalGamePath(t *testing.T) {
-	app := nano.New(nano.Config{})
-	if app == nil || app.Runtime() == nil {
-		t.Fatal("expected usable application")
+	content, err := nano.LoadContent([]byte(`{"maps":[{"id":"field","width":8,"height":8,"spawn":{"x":1,"y":1}}]}`))
+	if err != nil {
+		t.Fatal(err)
 	}
-	world := nano.NewWorld()
-	zone := nano.NewZone("field")
-	scene := nano.NewScene("field-1", time.Millisecond)
-	zone.AddScene(scene)
-	world.AddZone(zone)
-	if world.Scene("field", "field-1") != scene {
-		t.Fatal("expected scene in world")
+	engine, err := nano.NewGame(content, time.Millisecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scene := engine.Scene("field")
+	if scene == nil || engine.World().Scene("game", "field") != scene {
+		t.Fatal("content map was not assembled into the game world")
+	}
+	if _, err := engine.EnterPlayer("field", "hero"); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := engine.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := engine.ApplyInput("field", nano.InputCommand{PlayerID: "hero", Sequence: 1, MoveX: 1}); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(100 * time.Millisecond)
+	for scene.AcknowledgedSequence("hero") < 1 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	snapshot, err := engine.Snapshot("field", "hero")
+	if err != nil || snapshot.Player.X != 2 || snapshot.AcknowledgedSequence != 1 {
+		t.Fatalf("snapshot=%#v err=%v", snapshot, err)
 	}
 }
 

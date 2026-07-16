@@ -66,16 +66,23 @@ scene, err := world.NewSceneFromMapContent(field, 50*time.Millisecond)
 ## 最小 Go 接入
 
 ```go
-application := nano.New(nano.Config{})
-if err := application.Start(context.Background()); err != nil {
+content, err := nano.LoadContent(data)
+if err != nil {
 	log.Fatal(err)
 }
-
-engine := application.Runtime()
-_ = engine
+engine, err := nano.NewGame(content, 50*time.Millisecond)
+if err != nil {
+	log.Fatal(err)
+}
+if _, err := engine.EnterPlayer("field", "hero"); err != nil {
+	log.Fatal(err)
+}
+if err := engine.Start(context.Background()); err != nil {
+	log.Fatal(err)
+}
 ```
 
-业务可以直接使用 `game`、`world` 和 `godot`，只有需要完整服务装配时才使用 `runtime`。
+`nano.NewGame` 只装配内容、权威世界和 Godot 协议。邮件、经济、拍卖等能力需要时显式导入对应独立包；完整旧服务装配仍可直接使用 `app` 和 `runtime`，但不会进入根包依赖。
 
 ## 质量检查
 

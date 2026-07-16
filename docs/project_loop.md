@@ -105,12 +105,15 @@ godot --headless --path examples/demo/godot --quit-after 5
 - 最后一名成员返回后回收实例记录并停止场景。
 - 双 WebSocket 玩家共同副本和 AOI 可见性测试通过。
 
-### M11 简洁引擎入口收口：进行中
+### M11 简洁引擎入口收口：完成
 
 - `nano` 直接装配内容、世界、Godot 协议和可选网络。
 - 旧通用服务完全退出默认入口。
+- `nano.NewGame` 提供地图装配、玩家进入、生命周期、输入、技能和快照入口。
+- 根包依赖仅保留 `game`、`world`、`godot` 与标准库。
+- 旧 MMO/Web Demo 改为显式导入 `app/runtime` 和可选服务。
 
-### M12 多客户端端到端验收：待开始
+### M12 多客户端端到端验收：进行中
 
 - 多 Godot 客户端覆盖 AOI、组队、副本、在途重连和断线恢复。
 
