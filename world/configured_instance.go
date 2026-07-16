@@ -31,6 +31,10 @@ func (r *InstanceRun) Completed() bool { r.mu.Lock(); defer r.mu.Unlock(); retur
 
 // NewInstanceRunFromContent 创建副本运行对象并生成首波怪物。
 func NewInstanceRunFromContent(content game.Content, instanceID string, interval time.Duration) (*InstanceRun, error) {
+	return newInstanceRunFromContentWithSceneID(content, instanceID, instanceID, interval)
+}
+
+func newInstanceRunFromContentWithSceneID(content game.Content, instanceID, sceneID string, interval time.Duration) (*InstanceRun, error) {
 	if err := content.Validate(); err != nil {
 		return nil, err
 	}
@@ -42,7 +46,7 @@ func NewInstanceRunFromContent(content game.Content, instanceID string, interval
 	if !ok {
 		return nil, errors.New("instance map content not found")
 	}
-	scene, err := newSceneFromMapContentWithID(instance.ID, mapDefinition, interval)
+	scene, err := newSceneFromMapContentWithID(sceneID, mapDefinition, interval)
 	if err != nil {
 		return nil, err
 	}

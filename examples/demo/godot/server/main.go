@@ -50,8 +50,9 @@ func main() {
 		log.Fatal(err)
 	}
 	sessions := newSessionStore()
+	instanceManager := world.NewInstanceManager(content, 50*time.Millisecond)
 	handler := transport.NewWebSocketHandler(func(sessionCtx context.Context, conn *websocket.Conn) {
-		handleSession(sessionCtx, ctx, conn, field, content, party, sessions)
+		handleSession(sessionCtx, ctx, conn, field, content, party, sessions, instanceManager)
 	})
 	server := transport.NewWSServer(":8080", "/game", handler)
 	if err := server.Start(ctx); err != nil {
@@ -61,7 +62,7 @@ func main() {
 	<-ctx.Done()
 }
 
-func handleSession(ctx, lifecycleCtx context.Context, conn *websocket.Conn, field *world.Scene, content game.Content, party *game.Party, sessions *sessionStore) {
+func handleSession(ctx, lifecycleCtx context.Context, conn *websocket.Conn, field *world.Scene, content game.Content, party *game.Party, sessions *sessionStore, instances *world.InstanceManager) {
 	playerID := ""
 	var state *playerSession
 	var generation uint64
@@ -194,14 +195,21 @@ func handleSession(ctx, lifecycleCtx context.Context, conn *websocket.Conn, fiel
 			if json.Unmarshal(envelope.Payload, &command) != nil || command.PlayerID != playerID || command.Validate() != nil {
 				continue
 			}
+			if party == nil || !party.Has(playerID) || instances == nil {
+				continue
+			}
 			if !state.applyCommand(generation, command.Sequence, true, func(current *playerSession) bool {
-				run, err := world.NewInstanceRunFromContent(content, command.InstanceID, 50*time.Millisecond)
-				if err != nil || run.Scene().Start(lifecycleCtx) != nil {
+				run, _, err := instances.Join(lifecycleCtx, party.ID(), command.InstanceID, playerID)
+				if err != nil {
 					return false
+				}
+				if current.run == run {
+					return true
 				}
 				current.scene.LeaveActor(playerID)
 				current.scene = run.Scene()
 				current.run = run
+				current.instanceGroupID = party.ID()
 				current.scene.Enter(world.PlayerEntity(playerID))
 				if err := world.ConfigurePlayerSkillsFromContent(current.scene, playerID, content); err != nil {
 					return false
@@ -220,12 +228,17 @@ func handleSession(ctx, lifecycleCtx context.Context, conn *websocket.Conn, fiel
 			if json.Unmarshal(envelope.Payload, &command) != nil || command.PlayerID != playerID || command.Validate() != nil {
 				continue
 			}
+			groupID := ""
 			if state.applyCommand(generation, command.Sequence, true, func(current *playerSession) bool {
+				groupID = current.instanceGroupID
 				if !returnToFieldLocked(current, field, playerID) {
 					return false
 				}
 				return world.ConfigurePlayerSkillsFromContent(current.scene, playerID, content) == nil
 			}) {
+				if instances != nil && groupID != "" {
+					instances.Leave(groupID, playerID)
+				}
 				sendSessionSnapshot(ctx, writer, state, playerID)
 			}
 		}

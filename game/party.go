@@ -51,5 +51,24 @@ func (p *Party) Members() []string {
 	return append([]string(nil), p.members...)
 }
 
+// ID 返回队伍稳定 ID，可作为共享副本的运行键。
+func (p *Party) ID() string {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.id
+}
+
+// Has 返回指定玩家是否属于队伍。
+func (p *Party) Has(playerID string) bool {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	for _, memberID := range p.members {
+		if memberID == playerID {
+			return true
+		}
+	}
+	return false
+}
+
 // LeaderID 返回队长玩家 ID。
 func (p *Party) LeaderID() string { p.mu.RLock(); defer p.mu.RUnlock(); return p.leaderID }

@@ -25,13 +25,14 @@ func TestGodotSessionLoginMoveAndSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sessions := newSessionStore()
 	content, err := loadDemoContent()
 	if err != nil {
 		t.Fatal(err)
 	}
+	sessions := newSessionStore()
+	instanceManager := world.NewInstanceManager(content, 50*time.Millisecond)
 	server := httptest.NewServer(transport.NewWebSocketHandler(func(sessionCtx context.Context, conn *websocket.Conn) {
-		handleSession(sessionCtx, ctx, conn, scene, content, party, sessions)
+		handleSession(sessionCtx, ctx, conn, scene, content, party, sessions, instanceManager)
 	}))
 	defer server.Close()
 	conn, _, err := websocket.Dial(ctx, "ws"+server.URL[len("http"):], nil)
@@ -127,7 +128,7 @@ func TestGodotSessionLoginMoveAndSnapshot(t *testing.T) {
 	if err := godot.Decode(data, godot.MessageSnapshot, &snapshot); err != nil {
 		t.Fatal(err)
 	}
-	if snapshot.SceneID != "cave-run" || len(snapshot.Actors) != 3 || snapshot.Instance == nil || snapshot.Instance.Wave != 1 {
+	if snapshot.SceneID != "cave-run:party" || len(snapshot.Actors) != 3 || snapshot.Instance == nil || snapshot.Instance.Wave != 1 {
 		t.Fatalf("instance snapshot = %#v", snapshot)
 	}
 	if err := conn.Close(websocket.StatusNormalClosure, "reconnect"); err != nil {
@@ -148,7 +149,7 @@ func TestGodotSessionLoginMoveAndSnapshot(t *testing.T) {
 	if err := godot.Decode(data, godot.MessageSnapshot, &snapshot); err != nil {
 		t.Fatal(err)
 	}
-	if snapshot.SceneID != "cave-run" || snapshot.Inventory["slime-gel"] != 1 {
+	if snapshot.SceneID != "cave-run:party" || snapshot.Inventory["slime-gel"] != 1 {
 		t.Fatalf("reconnect snapshot = %#v", snapshot)
 	}
 }
@@ -169,7 +170,7 @@ func TestGodotSessionPushesSnapshotsWhileClientIsIdle(t *testing.T) {
 		t.Fatal(err)
 	}
 	server := httptest.NewServer(transport.NewWebSocketHandler(func(sessionContext context.Context, conn *websocket.Conn) {
-		handleSession(sessionContext, lifecycleContext, conn, scene, content, party, newSessionStore())
+		handleSession(sessionContext, lifecycleContext, conn, scene, content, party, newSessionStore(), world.NewInstanceManager(content, 50*time.Millisecond))
 	}))
 	defer server.Close()
 
@@ -207,8 +208,9 @@ func TestGodotSessionDoesNotApplyDuplicateInputTwice(t *testing.T) {
 		t.Fatal(err)
 	}
 	sessions := newSessionStore()
+	instanceManager := world.NewInstanceManager(content, 50*time.Millisecond)
 	server := httptest.NewServer(transport.NewWebSocketHandler(func(sessionContext context.Context, conn *websocket.Conn) {
-		handleSession(sessionContext, lifecycleContext, conn, scene, content, party, sessions)
+		handleSession(sessionContext, lifecycleContext, conn, scene, content, party, sessions, instanceManager)
 	}))
 	defer server.Close()
 
@@ -235,6 +237,103 @@ func TestGodotSessionDoesNotApplyDuplicateInputTwice(t *testing.T) {
 	second := readSnapshotWithSequence(t, clientContext, conn, 1)
 	if first.Player.X != 1 || second.Player.X != 1 {
 		t.Fatalf("duplicate input positions: first=%d second=%d", first.Player.X, second.Player.X)
+	}
+}
+
+func TestGodotPartyMembersEnterSameInstanceScene(t *testing.T) {
+	lifecycleContext, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	field := world.NewScene("field", 5*time.Millisecond)
+	if err := field.Start(lifecycleContext); err != nil {
+		t.Fatal(err)
+	}
+	content, err := loadDemoContent()
+	if err != nil {
+		t.Fatal(err)
+	}
+	party, err := game.NewParty("party-shared", "player-1", 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessions := newSessionStore()
+	instances := world.NewInstanceManager(content, 5*time.Millisecond)
+	server := httptest.NewServer(transport.NewWebSocketHandler(func(sessionContext context.Context, conn *websocket.Conn) {
+		handleSession(sessionContext, lifecycleContext, conn, field, content, party, sessions, instances)
+	}))
+	defer server.Close()
+	ctx, stop := context.WithTimeout(context.Background(), 2*time.Second)
+	defer stop()
+	first := dialAndLogin(t, ctx, server.URL, "player-1")
+	defer first.CloseNow()
+	second := dialAndLogin(t, ctx, server.URL, "player-2")
+	defer second.CloseNow()
+
+	join, _ := godot.Encode(godot.MessageParty, godot.PartyCommand{PlayerID: "player-2", Action: godot.PartyActionJoin})
+	if err := second.Write(ctx, websocket.MessageText, join); err != nil {
+		t.Fatal(err)
+	}
+	readPartyState(t, ctx, second)
+	enterFirst, _ := godot.Encode(godot.MessageInstance, godot.InstanceCommand{PlayerID: "player-1", Sequence: 1, InstanceID: "cave-run"})
+	if err := first.Write(ctx, websocket.MessageText, enterFirst); err != nil {
+		t.Fatal(err)
+	}
+	firstSnapshot := readSnapshotWithSequence(t, ctx, first, 1)
+	enterSecond, _ := godot.Encode(godot.MessageInstance, godot.InstanceCommand{PlayerID: "player-2", Sequence: 1, InstanceID: "cave-run"})
+	if err := second.Write(ctx, websocket.MessageText, enterSecond); err != nil {
+		t.Fatal(err)
+	}
+	secondSnapshot := readSnapshotWithSequence(t, ctx, second, 1)
+	if firstSnapshot.SceneID != secondSnapshot.SceneID || firstSnapshot.SceneID != "cave-run:party-shared" {
+		t.Fatalf("party scenes differ: first=%q second=%q", firstSnapshot.SceneID, secondSnapshot.SceneID)
+	}
+	shared := readSnapshotMatching(t, ctx, first, func(snapshot godot.StateSnapshot) bool {
+		for _, actor := range snapshot.Actors {
+			if actor.ID == "player-2" {
+				return true
+			}
+		}
+		return false
+	})
+	if shared.SceneID != secondSnapshot.SceneID {
+		t.Fatalf("shared AOI snapshot scene = %q", shared.SceneID)
+	}
+}
+
+func dialAndLogin(t *testing.T, ctx context.Context, serverURL, playerID string) *websocket.Conn {
+	t.Helper()
+	conn, _, err := websocket.Dial(ctx, "ws"+serverURL[len("http"):], nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	login, _ := godot.Encode(godot.MessageLogin, godot.LoginCommand{PlayerID: playerID})
+	if err := conn.Write(ctx, websocket.MessageText, login); err != nil {
+		t.Fatal(err)
+	}
+	readSnapshot(t, ctx, conn)
+	return conn
+}
+
+func readPartyState(t *testing.T, ctx context.Context, conn *websocket.Conn) godot.PartyState {
+	t.Helper()
+	for {
+		_, data, err := conn.Read(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var state godot.PartyState
+		if godot.Decode(data, godot.MessageParty, &state) == nil {
+			return state
+		}
+	}
+}
+
+func readSnapshotMatching(t *testing.T, ctx context.Context, conn *websocket.Conn, matches func(godot.StateSnapshot) bool) godot.StateSnapshot {
+	t.Helper()
+	for {
+		snapshot := readSnapshot(t, ctx, conn)
+		if matches(snapshot) {
+			return snapshot
+		}
 	}
 }
 

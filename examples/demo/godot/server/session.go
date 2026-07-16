@@ -14,6 +14,7 @@ type playerSession struct {
 	drops                []godot.DropState
 	inventory            map[string]int
 	run                  *world.InstanceRun
+	instanceGroupID      string
 	generation           uint64
 	activeCancel         context.CancelFunc
 	acceptedSequence     uint64
@@ -115,6 +116,7 @@ func returnToFieldLocked(state *playerSession, field *world.Scene, playerID stri
 	state.scene.LeaveActor(playerID)
 	state.scene = field
 	state.run = nil
+	state.instanceGroupID = ""
 	state.drops = nil
 	if field.Actor(playerID) == nil {
 		field.Enter(world.PlayerEntity(playerID))

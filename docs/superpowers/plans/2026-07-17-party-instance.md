@@ -16,9 +16,9 @@
 - Create: `world/instance_manager.go`
 - Test: `world/configured_instance_test.go`
 
-- [ ] 写失败测试覆盖共享、容量、幂等、不同队伍隔离和空实例回收。
-- [ ] 实现并发安全的 Join、Leave、Members 和 Run。
-- [ ] 运行 world 目标测试。
+- [x] 写失败测试覆盖共享、容量、幂等、不同队伍隔离和空实例回收。
+- [x] 实现并发安全的 Join、Leave、Members 和 Run。
+- [x] 运行 world 目标测试。
 
 ### Task 2: 队伍查询
 
@@ -26,8 +26,8 @@
 - Modify: `game/party.go`
 - Test: `game/party_test.go`
 
-- [ ] 写失败测试覆盖 ID 和成员查询。
-- [ ] 增加只读 API 并验证并发安全。
+- [x] 写失败测试覆盖 ID 和成员查询。
+- [x] 增加只读 API 并验证并发安全。
 
 ### Task 3: Demo 多人副本迁移
 
@@ -36,13 +36,13 @@
 - Modify: `examples/demo/godot/server/session.go`
 - Test: `examples/demo/godot/server/main_test.go`
 
-- [ ] 写两个 WebSocket 玩家进入同一副本的失败测试。
-- [ ] 接入 InstanceManager、队伍成员校验和返回清理。
-- [ ] 验证重连继续恢复共享副本。
+- [x] 写两个 WebSocket 玩家进入同一副本的失败测试。
+- [x] 接入 InstanceManager、队伍成员校验和返回清理。
+- [x] 验证重连继续恢复共享副本。
 
 ### Task 4: 完整验证
 
-- [ ] 运行 `go test ./...`。
-- [ ] 运行 `go test -race ./...`。
-- [ ] 运行 `go vet ./...`。
-- [ ] 更新 M10 状态并进入 M11。
+- [x] 运行 `go test ./...`。
+- [x] 运行 `go test -race ./...`。
+- [x] 运行 `go vet ./...`。
+- [x] 更新 M10 状态并进入 M11。
