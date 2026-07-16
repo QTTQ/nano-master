@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/QTTQ/nano-master/game"
 	"github.com/QTTQ/nano-master/player"
 	"github.com/QTTQ/nano-master/world/navigation"
 	"github.com/QTTQ/nano-master/world/swarm"
@@ -44,6 +45,7 @@ type Scene struct {
 	swarms              map[string]*swarm.Group
 	swarmRevisions      map[string]SwarmSyncRevisions
 	threatTables        map[string]map[string]int
+	actorSkills         map[string]*actorSkillState
 	drivers             []Driver
 	navigationGrid      *navigation.GridMap
 	playerSpawnPoints   []navigation.Coord
@@ -140,6 +142,7 @@ type actorCommand struct {
 	attack   *AttackCommand
 	heal     *HealCommand
 	shield   *ShieldCommand
+	skill    *SkillCommand
 	revive   *ReviveCommand
 }
 
@@ -152,6 +155,7 @@ func NewScene(id string, interval time.Duration) *Scene {
 		swarms:                map[string]*swarm.Group{},
 		swarmRevisions:        map[string]SwarmSyncRevisions{},
 		threatTables:          map[string]map[string]int{},
+		actorSkills:           map[string]*actorSkillState{},
 		combat:                NewDefaultCombatResolver(nil),
 		commands:              make(chan actorCommand, 128),
 		acceptedSequences:     map[string]uint64{},
@@ -410,6 +414,7 @@ func (s *Scene) LeaveActor(actorID string) *SceneActor {
 	if actor != nil {
 		x, y := actor.Position()
 		delete(s.actors, actorID)
+		delete(s.actorSkills, actorID)
 		s.clearThreatLocked(actorID)
 		s.emitEventLocked(ActorLeftEvent{
 			ActorID: actor.ID(),
@@ -649,6 +654,23 @@ func (s *Scene) EnqueueAttack(actorID string, attack AttackCommand) {
 func (s *Scene) EnqueueSequencedAttack(actorID string, sequence uint64, attack AttackCommand) error {
 	attackCopy := attack
 	return s.enqueueSequenced(actorID, sequence, actorCommand{actorID: actorID, attack: &attackCopy})
+}
+
+// EnqueueSkill 把服务端内部技能意图加入场景 Tick。
+func (s *Scene) EnqueueSkill(actorID, targetID string, skill game.Skill) {
+	command := SkillCommand{TargetID: targetID, Skill: skill}
+	s.commandsMu.Lock()
+	defer s.commandsMu.Unlock()
+	select {
+	case s.commands <- actorCommand{actorID: actorID, skill: &command}:
+	default:
+	}
+}
+
+// EnqueueSequencedSkill 把 Godot 玩家技能意图加入场景 Tick，并参与权威序号确认。
+func (s *Scene) EnqueueSequencedSkill(actorID string, sequence uint64, targetID string, skill game.Skill) error {
+	command := SkillCommand{TargetID: targetID, Skill: skill}
+	return s.enqueueSequenced(actorID, sequence, actorCommand{actorID: actorID, skill: &command})
 }
 
 func (s *Scene) enqueueSequenced(actorID string, sequence uint64, command actorCommand) error {
@@ -1188,6 +1210,8 @@ func (s *Scene) processCommands() {
 				}
 			case actor != nil && cmd.attack != nil:
 				s.applyAttackLocked(cmd.actorID, actor, *cmd.attack)
+			case actor != nil && cmd.skill != nil:
+				s.applySkillLocked(cmd.actorID, actor, *cmd.skill)
 			case actor != nil && cmd.heal != nil:
 				s.applyHealLocked(cmd.actorID, actor, *cmd.heal)
 			case actor != nil && cmd.shield != nil:

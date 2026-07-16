@@ -59,6 +59,39 @@ func TestContentValidateRejectsSkillWithoutDamage(t *testing.T) {
 	}
 }
 
+func TestContentValidateRejectsInvalidAuthoritativeSkillRules(t *testing.T) {
+	tests := []struct {
+		name  string
+		skill Skill
+	}{
+		{name: "negative range", skill: Skill{ID: "slash", Damage: 1, Range: -1}},
+		{name: "negative cooldown", skill: Skill{ID: "slash", Damage: 1, CooldownMilliseconds: -1}},
+		{name: "negative resource", skill: Skill{ID: "slash", Damage: 1, ResourceCost: -1}},
+		{name: "unknown target", skill: Skill{ID: "slash", Damage: 1, Target: "anywhere"}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if err := (Content{Skills: []Skill{test.skill}}).Validate(); err == nil {
+				t.Fatal("expected invalid authoritative skill rule to be rejected")
+			}
+		})
+	}
+}
+
+func TestContentValidateRequiresValidPlayerSkillLoadout(t *testing.T) {
+	content := Content{
+		Skills: []Skill{{ID: "slash", Damage: 1, ResourceCost: 3}},
+		Player: PlayerDefaults{MaxResource: 2, Skills: []string{"slash", "missing"}},
+	}
+	if err := content.Validate(); err == nil {
+		t.Fatal("expected invalid player skill loadout")
+	}
+	content.Player = PlayerDefaults{MaxResource: 3, Skills: []string{"slash"}}
+	if err := content.Validate(); err != nil {
+		t.Fatalf("valid player skill loadout: %v", err)
+	}
+}
+
 func TestContentSkillReturnsCopyOfNamedDefinition(t *testing.T) {
 	content := Content{Skills: []Skill{{ID: "slash", Damage: 3}}}
 	skill, ok := content.Skill("slash")

@@ -54,5 +54,5 @@ func (d *ConfiguredAIDriver) Tick(scene *Scene) {
 	if target == nil {
 		return
 	}
-	scene.EnqueueAttack(d.actorID, AttackCommand{TargetID: target.ID(), Kind: CombatActionSkill, SkillID: d.skill.ID, Damage: d.skill.Damage})
+	scene.EnqueueSkill(d.actorID, target.ID(), d.skill)
 }

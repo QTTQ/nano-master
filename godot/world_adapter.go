@@ -38,11 +38,7 @@ func ApplySkill(scene *world.Scene, content game.Content, command SkillCommand) 
 	if !ok {
 		return errors.New("skill content not found")
 	}
-	attack, err := world.NewAttackCommandFromContent(command.TargetID, skill)
-	if err != nil {
-		return err
-	}
-	return scene.EnqueueSequencedAttack(command.PlayerID, command.Sequence, attack)
+	return scene.EnqueueSequencedSkill(command.PlayerID, command.Sequence, command.TargetID, skill)
 }
 
 // BuildStateSnapshot 从场景当前权威状态生成一位玩家的 Godot 同步快照。
@@ -63,5 +59,5 @@ func BuildStateSnapshot(scene *world.Scene, playerID string, acknowledgedSequenc
 		}
 		actors = append(actors, ActorState{ID: state.ActorID, Kind: string(state.Kind), Position: Position{X: state.X, Y: state.Y}, Health: state.Health, MaxHP: state.MaxHP, Alive: state.Alive})
 	}
-	return StateSnapshot{SceneID: scene.ID(), Tick: uint64(scene.TickCount()), AcknowledgedSequence: acknowledgedSequence, Player: Position{X: x, Y: y}, Health: actor.Health(), Alive: actor.Alive(), Actors: actors}, nil
+	return StateSnapshot{SceneID: scene.ID(), Tick: uint64(scene.TickCount()), AcknowledgedSequence: acknowledgedSequence, Player: Position{X: x, Y: y}, Health: actor.Health(), Resource: scene.ActorResource(playerID), Alive: actor.Alive(), Actors: actors}, nil
 }

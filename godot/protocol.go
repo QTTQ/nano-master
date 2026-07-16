@@ -156,6 +156,7 @@ type StateSnapshot struct {
 	AcknowledgedSequence uint64         `json:"acknowledgedSequence"`
 	Player               Position       `json:"player"`
 	Health               int            `json:"health"`
+	Resource             int            `json:"resource"`
 	Alive                bool           `json:"alive"`
 	Actors               []ActorState   `json:"actors"`
 	Drops                []DropState    `json:"drops"`

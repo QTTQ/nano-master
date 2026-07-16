@@ -95,6 +95,10 @@ func handleSession(ctx, lifecycleCtx context.Context, conn *websocket.Conn, fiel
 			state.mu.Lock()
 			if state.scene.Actor(playerID) == nil {
 				state.scene.Enter(world.PlayerEntity(playerID))
+				if err := world.ConfigurePlayerSkillsFromContent(state.scene, playerID, content); err != nil {
+					state.mu.Unlock()
+					return
+				}
 			}
 			state.mu.Unlock()
 			if sendSessionSnapshot(ctx, writer, state, playerID) {
@@ -199,6 +203,9 @@ func handleSession(ctx, lifecycleCtx context.Context, conn *websocket.Conn, fiel
 				current.scene = run.Scene()
 				current.run = run
 				current.scene.Enter(world.PlayerEntity(playerID))
+				if err := world.ConfigurePlayerSkillsFromContent(current.scene, playerID, content); err != nil {
+					return false
+				}
 				current.drops = current.drops[:0]
 				return true
 			}) {
@@ -214,7 +221,10 @@ func handleSession(ctx, lifecycleCtx context.Context, conn *websocket.Conn, fiel
 				continue
 			}
 			if state.applyCommand(generation, command.Sequence, true, func(current *playerSession) bool {
-				return returnToFieldLocked(current, field, playerID)
+				if !returnToFieldLocked(current, field, playerID) {
+					return false
+				}
+				return world.ConfigurePlayerSkillsFromContent(current.scene, playerID, content) == nil
 			}) {
 				sendSessionSnapshot(ctx, writer, state, playerID)
 			}

@@ -9,11 +9,91 @@ import (
 	"testing"
 	"time"
 
+	"github.com/QTTQ/nano-master/game"
 	"github.com/QTTQ/nano-master/player"
 	"github.com/QTTQ/nano-master/world"
 	"github.com/QTTQ/nano-master/world/navigation"
 	"github.com/QTTQ/nano-master/world/swarm"
 )
+
+func TestSceneAuthoritativeSkillConsumesResourceAndEnforcesCooldown(t *testing.T) {
+	scene := world.NewScene("skill-authority", 10*time.Millisecond)
+	hero := scene.Enter(world.PlayerEntity("hero"))
+	target := scene.Enter(world.NewMonster("slime", 1, 0, 10))
+	skill := game.Skill{ID: "slash", Damage: 3, Range: 1, CooldownMilliseconds: 20, ResourceCost: 2, Target: game.SkillTargetEnemy}
+	if err := scene.ConfigureActorSkills("hero", []game.Skill{skill}, 4); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := scene.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := scene.EnqueueSequencedSkill("hero", 1, "slime", skill); err != nil {
+		t.Fatal(err)
+	}
+	waitForAcknowledgedSequence(t, scene, "hero", 1)
+	if target.Health() != 7 || scene.ActorResource("hero") != 2 {
+		t.Fatalf("first cast health=%d resource=%d", target.Health(), scene.ActorResource("hero"))
+	}
+	if err := scene.EnqueueSequencedSkill("hero", 2, "slime", skill); err != nil {
+		t.Fatal(err)
+	}
+	waitForAcknowledgedSequence(t, scene, "hero", 2)
+	if target.Health() != 7 || scene.ActorResource("hero") != 2 {
+		t.Fatalf("cooldown cast health=%d resource=%d", target.Health(), scene.ActorResource("hero"))
+	}
+	for scene.TickCount() < 3 {
+		time.Sleep(time.Millisecond)
+	}
+	if err := scene.EnqueueSequencedSkill("hero", 3, "slime", skill); err != nil {
+		t.Fatal(err)
+	}
+	waitForAcknowledgedSequence(t, scene, "hero", 3)
+	if target.Health() != 4 || scene.ActorResource("hero") != 0 || hero == nil {
+		t.Fatalf("third cast health=%d resource=%d", target.Health(), scene.ActorResource("hero"))
+	}
+}
+
+func TestSceneAuthoritativeSkillRejectsOwnershipRangeTargetAndResourceViolations(t *testing.T) {
+	tests := []struct {
+		name      string
+		target    world.Entity
+		configure bool
+		resource  int
+	}{
+		{name: "not owned", target: world.NewMonster("target", 1, 0, 10), resource: 5},
+		{name: "out of range", target: world.NewMonster("target", 3, 0, 10), configure: true, resource: 5},
+		{name: "wrong target", target: world.PlayerEntity("target"), configure: true, resource: 5},
+		{name: "resource short", target: world.NewMonster("target", 1, 0, 10), configure: true, resource: 1},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			scene := world.NewScene("skill-rejected", time.Millisecond)
+			scene.Enter(world.PlayerEntity("hero"))
+			target := scene.Enter(test.target)
+			skill := game.Skill{ID: "slash", Damage: 3, Range: 1, ResourceCost: 2, Target: game.SkillTargetEnemy}
+			if test.configure {
+				if err := scene.ConfigureActorSkills("hero", []game.Skill{skill}, test.resource); err != nil {
+					t.Fatal(err)
+				}
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if err := scene.Start(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := scene.EnqueueSequencedSkill("hero", 1, "target", skill); err != nil {
+				t.Fatal(err)
+			}
+			waitForAcknowledgedSequence(t, scene, "hero", 1)
+			if target.Health() != target.MaxHealth() {
+				t.Fatalf("rejected skill changed target health to %d", target.Health())
+			}
+		})
+	}
+}
 
 func TestSceneSequencedMoveAcknowledgesOnlyAfterTick(t *testing.T) {
 	scene := world.NewScene("sequenced-move", 20*time.Millisecond)

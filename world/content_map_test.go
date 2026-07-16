@@ -19,3 +19,18 @@ func TestNewSceneFromMapContentBuildsNavigationAndSpawn(t *testing.T) {
 		t.Fatal("navigation content was not applied")
 	}
 }
+
+func TestConfigurePlayerSkillsFromContentAppliesLoadout(t *testing.T) {
+	scene := world.NewScene("field", time.Millisecond)
+	scene.Enter(world.PlayerEntity("hero"))
+	content := game.Content{
+		Skills: []game.Skill{{ID: "slash", Damage: 2, ResourceCost: 3}},
+		Player: game.PlayerDefaults{MaxResource: 9, Skills: []string{"slash"}},
+	}
+	if err := world.ConfigurePlayerSkillsFromContent(scene, "hero", content); err != nil {
+		t.Fatal(err)
+	}
+	if scene.ActorResource("hero") != 9 {
+		t.Fatalf("resource = %d", scene.ActorResource("hero"))
+	}
+}

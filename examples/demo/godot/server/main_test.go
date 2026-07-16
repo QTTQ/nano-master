@@ -81,6 +81,9 @@ func TestGodotSessionLoginMoveAndSnapshot(t *testing.T) {
 	if !foundDamaged {
 		t.Fatalf("skill result missing from snapshot: %#v", snapshot.Actors)
 	}
+	if snapshot.Resource != 19 {
+		t.Fatalf("skill resource = %d, want 19", snapshot.Resource)
+	}
 	if len(snapshot.Drops) != 1 || snapshot.Drops[0].ItemID != "slime-gel" {
 		t.Fatalf("drops = %#v", snapshot.Drops)
 	}

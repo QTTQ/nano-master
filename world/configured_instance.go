@@ -95,6 +95,9 @@ func (r *InstanceRun) spawnWaveLocked(waveIndex int) error {
 			return err
 		}
 		r.scene.Enter(monster)
+		if err := ConfigureMonsterSkillsFromContent(r.scene, actorID, definition, r.content); err != nil {
+			return err
+		}
 		actorIDs = append(actorIDs, actorID)
 		if definition.AIID != "" {
 			driver, err := NewConfiguredAIDriverForMonster(actorID, definition.ID, r.content)

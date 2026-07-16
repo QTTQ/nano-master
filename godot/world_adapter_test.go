@@ -82,3 +82,19 @@ func TestBuildStateSnapshotFiltersActorsBySceneAOI(t *testing.T) {
 		t.Fatalf("actors = %#v", snapshot.Actors)
 	}
 }
+
+func TestBuildStateSnapshotIncludesAuthoritativeResource(t *testing.T) {
+	scene := world.NewScene("field", time.Millisecond)
+	scene.Enter(world.PlayerEntity("hero"))
+	skill := game.Skill{ID: "slash", Damage: 1, ResourceCost: 2}
+	if err := scene.ConfigureActorSkills("hero", []game.Skill{skill}, 7); err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := BuildStateSnapshot(scene, "hero", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snapshot.Resource != 7 {
+		t.Fatalf("resource = %d, want 7", snapshot.Resource)
+	}
+}

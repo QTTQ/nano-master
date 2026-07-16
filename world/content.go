@@ -63,6 +63,51 @@ func NewAttackCommandFromContent(targetID string, definition game.Skill) (Attack
 	return AttackCommand{TargetID: targetID, Kind: CombatActionSkill, SkillID: definition.ID, Damage: definition.Damage}, nil
 }
 
+// ConfigurePlayerSkillsFromContent 把内容包中的玩家默认技能组装入权威场景。
+func ConfigurePlayerSkillsFromContent(scene *Scene, playerID string, content game.Content) error {
+	if scene == nil || playerID == "" {
+		return errors.New("valid player scene is required")
+	}
+	skills := make([]game.Skill, 0, len(content.Player.Skills))
+	for _, skillID := range content.Player.Skills {
+		skill, ok := content.Skill(skillID)
+		if !ok {
+			return errors.New("player skill content not found")
+		}
+		skills = append(skills, skill)
+	}
+	return scene.ConfigureActorSkills(playerID, skills, content.Player.MaxResource)
+}
+
+// ConfigureMonsterSkillsFromContent 把怪物技能列表和 AI 攻击技能装入权威场景。
+func ConfigureMonsterSkillsFromContent(scene *Scene, actorID string, definition game.Monster, content game.Content) error {
+	if scene == nil || actorID == "" {
+		return errors.New("valid monster scene is required")
+	}
+	ids := append([]string(nil), definition.Skills...)
+	if definition.AIID != "" {
+		ai, ok := content.AI(definition.AIID)
+		if !ok {
+			return errors.New("monster AI content not found")
+		}
+		ids = append(ids, ai.AttackSkillID)
+	}
+	seen := make(map[string]struct{}, len(ids))
+	skills := make([]game.Skill, 0, len(ids))
+	for _, skillID := range ids {
+		if _, duplicated := seen[skillID]; duplicated {
+			continue
+		}
+		seen[skillID] = struct{}{}
+		skill, ok := content.Skill(skillID)
+		if !ok {
+			return errors.New("monster skill content not found")
+		}
+		skills = append(skills, skill)
+	}
+	return scene.ConfigureActorSkills(actorID, skills, definition.MaxResource)
+}
+
 // ResolveMonsterDrop 根据怪物内容引用的掉落表解析一条权威掉落。
 func ResolveMonsterDrop(content game.Content, monsterID string, roll int) (game.DropEntry, bool, error) {
 	monster, ok := content.Monster(monsterID)

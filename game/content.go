@@ -81,12 +81,13 @@ func (c Content) Instance(id string) (Instance, bool) {
 // Content 是一份可加载游戏内容包的最小根对象。
 // 具体玩法只依赖这份数据，不把地图和怪物定义写死在权威模拟代码中。
 type Content struct {
-	Maps       []Map       `json:"maps"`
-	Monsters   []Monster   `json:"monsters"`
-	Skills     []Skill     `json:"skills"`
-	DropTables []DropTable `json:"dropTables"`
-	AIs        []AI        `json:"ais"`
-	Instances  []Instance  `json:"instances"`
+	Maps       []Map          `json:"maps"`
+	Monsters   []Monster      `json:"monsters"`
+	Skills     []Skill        `json:"skills"`
+	DropTables []DropTable    `json:"dropTables"`
+	AIs        []AI           `json:"ais"`
+	Instances  []Instance     `json:"instances"`
+	Player     PlayerDefaults `json:"player"`
 }
 
 // Map 描述可被 world 实例化的地图定义。
@@ -109,6 +110,7 @@ type Point struct {
 type Monster struct {
 	ID          string   `json:"id"`
 	MaxHP       int      `json:"maxHP"`
+	MaxResource int      `json:"maxResource"`
 	SpawnX      int      `json:"spawnX"`
 	SpawnY      int      `json:"spawnY"`
 	Skills      []string `json:"skills"`
@@ -118,8 +120,46 @@ type Monster struct {
 
 // Skill 描述技能模板的最小身份定义。
 type Skill struct {
-	ID     string `json:"id"`
-	Damage int    `json:"damage"`
+	ID                   string      `json:"id"`
+	Damage               int         `json:"damage"`
+	Range                int         `json:"range"`
+	CooldownMilliseconds int         `json:"cooldownMilliseconds"`
+	ResourceCost         int         `json:"resourceCost"`
+	Target               SkillTarget `json:"target"`
+}
+
+// SkillTarget 描述服务端允许技能命中的目标关系。
+type SkillTarget string
+
+const (
+	// SkillTargetEnemy 只允许命中不同 Actor 类别的目标。
+	SkillTargetEnemy SkillTarget = "enemy"
+	// SkillTargetAlly 只允许命中相同 Actor 类别的其他目标。
+	SkillTargetAlly SkillTarget = "ally"
+	// SkillTargetSelf 只允许命中施法者自己。
+	SkillTargetSelf SkillTarget = "self"
+)
+
+// PlayerDefaults 描述新玩家进入权威世界时的内容驱动技能和资源初始值。
+type PlayerDefaults struct {
+	MaxResource int      `json:"maxResource"`
+	Skills      []string `json:"skills"`
+}
+
+// EffectiveRange 返回技能实际使用的格子射程；未配置时兼容为近战一格。
+func (s Skill) EffectiveRange() int {
+	if s.Range == 0 {
+		return 1
+	}
+	return s.Range
+}
+
+// EffectiveTarget 返回技能实际目标规则；未配置时兼容为敌对目标。
+func (s Skill) EffectiveTarget() SkillTarget {
+	if s.Target == "" {
+		return SkillTargetEnemy
+	}
+	return s.Target
 }
 
 // AI 描述怪物行为模板的最小身份定义。
@@ -204,6 +244,20 @@ func (c Content) Validate() error {
 		if skill.Damage <= 0 {
 			return fmt.Errorf("skill %q damage must be positive", skill.ID)
 		}
+		if skill.Range < 0 {
+			return fmt.Errorf("skill %q range cannot be negative", skill.ID)
+		}
+		if skill.CooldownMilliseconds < 0 {
+			return fmt.Errorf("skill %q cooldown cannot be negative", skill.ID)
+		}
+		if skill.ResourceCost < 0 {
+			return fmt.Errorf("skill %q resource cost cannot be negative", skill.ID)
+		}
+		switch skill.EffectiveTarget() {
+		case SkillTargetEnemy, SkillTargetAlly, SkillTargetSelf:
+		default:
+			return fmt.Errorf("skill %q target rule is invalid", skill.ID)
+		}
 	}
 	if err := validateUniqueIDs("drop table", dropTableIDs(c.DropTables)); err != nil {
 		return err
@@ -224,6 +278,23 @@ func (c Content) Validate() error {
 			return fmt.Errorf("AI %q references unknown attack skill %q", ai.ID, ai.AttackSkillID)
 		}
 	}
+	if c.Player.MaxResource < 0 {
+		return errors.New("player max resource cannot be negative")
+	}
+	playerSkills := make(map[string]struct{}, len(c.Player.Skills))
+	for _, skillID := range c.Player.Skills {
+		if _, duplicated := playerSkills[skillID]; duplicated {
+			return fmt.Errorf("duplicate player skill %q", skillID)
+		}
+		playerSkills[skillID] = struct{}{}
+		skill, ok := c.Skill(skillID)
+		if !ok {
+			return fmt.Errorf("player references unknown skill %q", skillID)
+		}
+		if skill.ResourceCost > c.Player.MaxResource {
+			return fmt.Errorf("player max resource cannot pay skill %q cost", skillID)
+		}
+	}
 	for _, table := range c.DropTables {
 		for _, entry := range table.Entries {
 			if entry.ItemID == "" {
@@ -238,9 +309,16 @@ func (c Content) Validate() error {
 		if monster.MaxHP <= 0 {
 			return fmt.Errorf("monster %q max HP must be positive", monster.ID)
 		}
+		if monster.MaxResource < 0 {
+			return fmt.Errorf("monster %q max resource cannot be negative", monster.ID)
+		}
 		for _, skillID := range monster.Skills {
-			if _, ok := skills[skillID]; !ok {
+			skill, ok := c.Skill(skillID)
+			if !ok {
 				return fmt.Errorf("monster %q references unknown skill %q", monster.ID, skillID)
+			}
+			if skill.ResourceCost > monster.MaxResource {
+				return fmt.Errorf("monster %q max resource cannot pay skill %q cost", monster.ID, skillID)
 			}
 		}
 		if monster.DropTableID != "" {
@@ -251,6 +329,11 @@ func (c Content) Validate() error {
 		if monster.AIID != "" {
 			if _, ok := ais[monster.AIID]; !ok {
 				return fmt.Errorf("monster %q references unknown AI %q", monster.ID, monster.AIID)
+			}
+			ai, _ := c.AI(monster.AIID)
+			attackSkill, _ := c.Skill(ai.AttackSkillID)
+			if attackSkill.ResourceCost > monster.MaxResource {
+				return fmt.Errorf("monster %q max resource cannot pay AI skill %q cost", monster.ID, attackSkill.ID)
 			}
 		}
 	}

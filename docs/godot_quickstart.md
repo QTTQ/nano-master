@@ -29,7 +29,15 @@ go run ./examples/demo/godot/server
 
 ```json
 {
-  "skills": [{"id": "slash", "damage": 3}],
+  "skills": [{
+    "id": "slash",
+    "damage": 3,
+    "range": 1,
+    "cooldownMilliseconds": 150,
+    "resourceCost": 1,
+    "target": "enemy"
+  }],
+  "player": {"maxResource": 20, "skills": ["slash"]},
   "monsters": [{
     "id": "slime",
     "maxHP": 12,
@@ -70,6 +78,7 @@ go run ./examples/demo/godot/server
 - `acknowledgedSequence`。
 - AOI 范围内的玩家和怪物。
 - 当前掉落和背包。
+- 当前技能资源。
 - 副本波次与完成状态。
 
 Godot 应先本地预测输入，收到快照后回到权威位置，移除已确认输入，再重放未确认输入。参考实现位于 `examples/demo/godot/main.gd`。

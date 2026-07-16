@@ -16,10 +16,10 @@
 - Modify: `game/content.go`
 - Test: `game/content_test.go`
 
-- [ ] 先写失败测试覆盖非法射程、冷却、资源、目标类型和玩家技能引用。
-- [ ] 运行 `go test ./game -run 'TestContentValidate.*Skill'` 确认失败。
-- [ ] 增加技能规则和玩家默认内容，并实现校验。
-- [ ] 运行目标测试确认通过。
+- [x] 先写失败测试覆盖非法射程、冷却、资源、目标类型和玩家技能引用。
+- [x] 运行 `go test ./game -run 'TestContentValidate.*Skill'` 确认失败。
+- [x] 增加技能规则和玩家默认内容，并实现校验。
+- [x] 运行目标测试确认通过。
 
 ### Task 2: 权威 Tick 技能状态
 
@@ -28,10 +28,10 @@
 - Create: `world/skill.go`
 - Test: `world/scene_test.go`
 
-- [ ] 先写失败测试覆盖所有权、射程、阵营、资源和冷却。
-- [ ] 增加 Actor 技能状态、配置入口和 Tick 技能命令。
-- [ ] 保证失败技能也推进序号确认。
-- [ ] 运行 `go test ./world -run 'TestSceneAuthoritativeSkill'`。
+- [x] 先写失败测试覆盖所有权、射程、阵营、资源和冷却。
+- [x] 增加 Actor 技能状态、配置入口和 Tick 技能命令。
+- [x] 保证失败技能也推进序号确认。
+- [x] 运行 `go test ./world -run 'TestSceneAuthoritativeSkill'`。
 
 ### Task 3: Godot 与内容装配
 
@@ -43,10 +43,10 @@
 - Test: `godot/world_adapter_test.go`
 - Test: `examples/demo/godot/server/main_test.go`
 
-- [ ] 先写失败测试证明非法技能由 Tick 拒绝且快照同步资源。
-- [ ] Godot 技能意图改用场景权威技能命令。
-- [ ] 登录和副本迁移时按内容配置玩家技能状态。
-- [ ] 更新 Demo 内容和快照。
+- [x] 先写失败测试证明非法技能由 Tick 拒绝且快照同步资源。
+- [x] Godot 技能意图改用场景权威技能命令。
+- [x] 登录和副本迁移时按内容配置玩家技能状态。
+- [x] 更新 Demo 内容和快照。
 
 ### Task 4: AI 共用规则
 
@@ -55,13 +55,13 @@
 - Modify: `world/configured_instance.go`
 - Test: `world/configured_ai_test.go`
 
-- [ ] 写入 AI 冷却和射程失败测试。
-- [ ] AI 改用统一技能命令并配置怪物技能所有权。
-- [ ] 运行 world 测试。
+- [x] 写入 AI 冷却和射程失败测试。
+- [x] AI 改用统一技能命令并配置怪物技能所有权。
+- [x] 运行 world 测试。
 
 ### Task 5: 验证
 
-- [ ] 运行 `go test ./...`。
-- [ ] 运行 `go test -race ./...`。
-- [ ] 运行 `go vet ./...`。
-- [ ] 更新 M9 状态并进入 M10。
+- [x] 运行 `go test ./...`。
+- [x] 运行 `go test -race ./...`。
+- [x] 运行 `go vet ./...`。
+- [x] 更新 M9 状态并进入 M10。

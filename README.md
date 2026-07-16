@@ -51,7 +51,7 @@ Demo 覆盖：
 examples/demo/godot/server/content.json
 ```
 
-地图尺寸、AOI、阻挡格、出生点、怪物、技能、掉落表和副本波次都由 JSON 定义。框架启动时会校验重复 ID、非法数值和错误引用。
+地图尺寸、AOI、阻挡格、出生点、怪物、技能射程/冷却/资源/目标规则、掉落表和副本波次都由 JSON 定义。框架启动时会校验重复 ID、非法数值和错误引用。
 
 ```go
 content, err := nano.LoadContent(data)

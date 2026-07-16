@@ -92,8 +92,9 @@ func read_messages() -> void:
 
 func reconcile(snapshot: Dictionary) -> void:
 	var recovering := awaiting_login_snapshot
-	status.text = "Scene: %s | inventory: %s" % [
+	status.text = "Scene: %s | resource: %s | inventory: %s" % [
 		snapshot.get("sceneId", ""),
+		snapshot.get("resource", 0),
 		str(snapshot.get("inventory", {})),
 	]
 	var instance_state = snapshot.get("instance")
