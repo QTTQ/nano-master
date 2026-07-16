@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"log"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -63,6 +64,13 @@ func main() {
 func handleSession(ctx, lifecycleCtx context.Context, conn *websocket.Conn, field *world.Scene, content game.Content, party *game.Party, sessions *sessionStore) {
 	playerID := ""
 	var state *playerSession
+	var generation uint64
+	writer := &sessionWriter{conn: conn}
+	defer func() {
+		if state != nil {
+			state.release(generation)
+		}
+	}()
 	for {
 		_, data, err := conn.Read(ctx)
 		if err != nil {
@@ -74,43 +82,64 @@ func handleSession(ctx, lifecycleCtx context.Context, conn *websocket.Conn, fiel
 		}
 		switch envelope.Type {
 		case godot.MessageLogin:
+			if state != nil {
+				continue
+			}
 			var command godot.LoginCommand
 			if json.Unmarshal(envelope.Payload, &command) != nil || command.Validate() != nil {
 				continue
 			}
 			playerID = command.PlayerID
 			state = sessions.loadOrCreate(playerID, field)
+			ctx, generation = state.claim(ctx)
+			state.mu.Lock()
 			if state.scene.Actor(playerID) == nil {
 				state.scene.Enter(world.PlayerEntity(playerID))
 			}
-			sendSessionSnapshot(ctx, conn, state, playerID, 0)
+			state.mu.Unlock()
+			if sendSessionSnapshot(ctx, writer, state, playerID) {
+				go pushSessionSnapshots(ctx, writer, state, playerID, generation)
+			}
 		case godot.MessageInput:
-			if state == nil {
+			if state == nil || !state.active(generation) {
 				continue
 			}
 			var command godot.InputCommand
 			if json.Unmarshal(envelope.Payload, &command) != nil || command.PlayerID != playerID {
 				continue
 			}
-			if godot.ApplyInput(state.scene, command) != nil {
+			var scene *world.Scene
+			if !state.applyCommand(generation, command.Sequence, false, func(current *playerSession) bool {
+				scene = current.scene
+				return godot.ApplyInput(scene, command) == nil
+			}) {
+				sendSessionSnapshot(ctx, writer, state, playerID)
 				continue
 			}
-			waitForInput(ctx, state.scene)
-			sendSessionSnapshot(ctx, conn, state, playerID, command.Sequence)
+			waitForSequence(ctx, scene, playerID, command.Sequence)
+			state.acknowledgeSequence(generation, scene.AcknowledgedSequence(playerID))
+			sendSessionSnapshot(ctx, writer, state, playerID)
 		case godot.MessageSkill:
-			if state == nil {
+			if state == nil || !state.active(generation) {
 				continue
 			}
 			var command godot.SkillCommand
 			if json.Unmarshal(envelope.Payload, &command) != nil || command.PlayerID != playerID {
 				continue
 			}
-			if godot.ApplySkill(state.scene, content, command) != nil {
+			var scene *world.Scene
+			if !state.applyCommand(generation, command.Sequence, false, func(current *playerSession) bool {
+				scene = current.scene
+				return godot.ApplySkill(scene, content, command) == nil
+			}) {
+				sendSessionSnapshot(ctx, writer, state, playerID)
 				continue
 			}
-			waitForInput(ctx, state.scene)
-			target := state.scene.Actor(command.TargetID)
+			waitForSequence(ctx, scene, playerID, command.Sequence)
+			state.acknowledgeSequence(generation, scene.AcknowledgedSequence(playerID))
+			target := scene.Actor(command.TargetID)
 			died := target != nil && !target.Alive()
+			state.mu.Lock()
 			if len(state.drops) == 0 && died {
 				if drop, ok, err := resolveDemoDrop(content, command.TargetID); err == nil && ok {
 					x, y := target.Position()
@@ -120,19 +149,26 @@ func handleSession(ctx, lifecycleCtx context.Context, conn *websocket.Conn, fiel
 			if died && state.run != nil {
 				_ = state.run.AdvanceWave()
 			}
-			sendSessionSnapshot(ctx, conn, state, playerID, command.Sequence)
+			state.mu.Unlock()
+			sendSessionSnapshot(ctx, writer, state, playerID)
 		case godot.MessagePickup:
-			if state == nil {
+			if state == nil || !state.active(generation) {
 				continue
 			}
 			var command godot.PickupCommand
 			if json.Unmarshal(envelope.Payload, &command) != nil || command.PlayerID != playerID || command.Validate() != nil {
 				continue
 			}
-			state.drops = pickupDrop(state.scene, playerID, command.DropID, state.drops, state.inventory)
-			sendSessionSnapshot(ctx, conn, state, playerID, command.Sequence)
+			if !state.applyCommand(generation, command.Sequence, true, func(current *playerSession) bool {
+				current.drops = pickupDrop(current.scene, playerID, command.DropID, current.drops, current.inventory)
+				return true
+			}) {
+				sendSessionSnapshot(ctx, writer, state, playerID)
+				continue
+			}
+			sendSessionSnapshot(ctx, writer, state, playerID)
 		case godot.MessageParty:
-			if state == nil {
+			if state == nil || !state.active(generation) {
 				continue
 			}
 			var command godot.PartyCommand
@@ -144,36 +180,69 @@ func handleSession(ctx, lifecycleCtx context.Context, conn *websocket.Conn, fiel
 			}
 			response, err := godot.Encode(godot.MessageParty, godot.PartyState{LeaderID: party.LeaderID(), Members: party.Members()})
 			if err == nil {
-				_ = conn.Write(ctx, websocket.MessageText, response)
+				_ = writer.write(ctx, response)
 			}
 		case godot.MessageInstance:
-			if state == nil {
+			if state == nil || !state.active(generation) {
 				continue
 			}
 			var command godot.InstanceCommand
 			if json.Unmarshal(envelope.Payload, &command) != nil || command.PlayerID != playerID || command.Validate() != nil {
 				continue
 			}
-			run, err := world.NewInstanceRunFromContent(content, command.InstanceID, 50*time.Millisecond)
-			if err != nil || run.Scene().Start(lifecycleCtx) != nil {
+			if !state.applyCommand(generation, command.Sequence, true, func(current *playerSession) bool {
+				run, err := world.NewInstanceRunFromContent(content, command.InstanceID, 50*time.Millisecond)
+				if err != nil || run.Scene().Start(lifecycleCtx) != nil {
+					return false
+				}
+				current.scene.LeaveActor(playerID)
+				current.scene = run.Scene()
+				current.run = run
+				current.scene.Enter(world.PlayerEntity(playerID))
+				current.drops = current.drops[:0]
+				return true
+			}) {
 				continue
 			}
-			state.scene.LeaveActor(playerID)
-			state.scene = run.Scene()
-			state.run = run
-			state.scene.Enter(world.PlayerEntity(playerID))
-			state.drops = state.drops[:0]
-			sendSessionSnapshot(ctx, conn, state, playerID, command.Sequence)
+			sendSessionSnapshot(ctx, writer, state, playerID)
 		case godot.MessageReturn:
-			if state == nil {
+			if state == nil || !state.active(generation) {
 				continue
 			}
 			var command godot.ReturnCommand
 			if json.Unmarshal(envelope.Payload, &command) != nil || command.PlayerID != playerID || command.Validate() != nil {
 				continue
 			}
-			if returnToField(state, field, playerID) {
-				sendSessionSnapshot(ctx, conn, state, playerID, command.Sequence)
+			if state.applyCommand(generation, command.Sequence, true, func(current *playerSession) bool {
+				return returnToFieldLocked(current, field, playerID)
+			}) {
+				sendSessionSnapshot(ctx, writer, state, playerID)
+			}
+		}
+	}
+}
+
+type sessionWriter struct {
+	mu   sync.Mutex
+	conn *websocket.Conn
+}
+
+func (w *sessionWriter) write(ctx context.Context, data []byte) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.conn.Write(ctx, websocket.MessageText, data)
+}
+
+func pushSessionSnapshots(ctx context.Context, writer *sessionWriter, state *playerSession, playerID string, generation uint64) {
+	ticker := time.NewTicker(100 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if !state.active(generation) || !sendSessionSnapshot(ctx, writer, state, playerID) {
+				return
 			}
 		}
 	}
@@ -202,10 +271,10 @@ func pickupDrop(scene *world.Scene, playerID, dropID string, drops []godot.DropS
 	return drops
 }
 
-func waitForInput(ctx context.Context, scene *world.Scene) {
+func waitForSequence(ctx context.Context, scene *world.Scene, playerID string, sequence uint64) {
 	ticker := time.NewTicker(time.Millisecond)
 	defer ticker.Stop()
-	for scene.PendingCommandCount() > 0 {
+	for scene.AcknowledgedSequence(playerID) < sequence {
 		select {
 		case <-ctx.Done():
 			return
@@ -214,10 +283,18 @@ func waitForInput(ctx context.Context, scene *world.Scene) {
 	}
 }
 
-func sendSessionSnapshot(ctx context.Context, conn *websocket.Conn, state *playerSession, playerID string, sequence uint64) {
-	snapshot, err := godot.BuildStateSnapshot(state.scene, playerID, sequence)
+func sendSessionSnapshot(ctx context.Context, writer *sessionWriter, state *playerSession, playerID string) bool {
+	state.mu.Lock()
+	scene := state.scene
+	sequence := state.acknowledgedSequence
+	if sceneSequence := scene.AcknowledgedSequence(playerID); sceneSequence > sequence {
+		sequence = sceneSequence
+		state.acknowledgedSequence = sceneSequence
+	}
+	snapshot, err := godot.BuildStateSnapshot(scene, playerID, sequence)
 	if err != nil {
-		return
+		state.mu.Unlock()
+		return false
 	}
 	snapshot.Drops = append([]godot.DropState(nil), state.drops...)
 	snapshot.Inventory = make(map[string]int, len(state.inventory))
@@ -225,12 +302,14 @@ func sendSessionSnapshot(ctx context.Context, conn *websocket.Conn, state *playe
 		snapshot.Inventory[itemID] = quantity
 	}
 	if state.run != nil {
-		snapshot.Instance = &godot.InstanceState{ID: state.scene.ID(), Wave: state.run.Wave(), Completed: state.run.Completed()}
+		snapshot.Instance = &godot.InstanceState{ID: scene.ID(), Wave: state.run.Wave(), Completed: state.run.Completed()}
 	}
+	state.mu.Unlock()
 	data, err := godot.Encode(godot.MessageSnapshot, snapshot)
-	if err == nil {
-		_ = conn.Write(ctx, websocket.MessageText, data)
+	if err != nil {
+		return false
 	}
+	return writer.write(ctx, data) == nil
 }
 
 func abs(value int) int {

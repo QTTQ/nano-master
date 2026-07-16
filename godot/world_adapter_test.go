@@ -1,12 +1,25 @@
 package godot
 
 import (
+	"errors"
 	"testing"
 	"time"
 
 	"github.com/QTTQ/nano-master/game"
 	"github.com/QTTQ/nano-master/world"
 )
+
+func TestApplyInputRejectsDuplicateSequence(t *testing.T) {
+	scene := world.NewScene("field", time.Millisecond)
+	scene.Enter(world.PlayerEntity("hero"))
+	command := InputCommand{PlayerID: "hero", Sequence: 1, MoveX: 1}
+	if err := ApplyInput(scene, command); err != nil {
+		t.Fatal(err)
+	}
+	if err := ApplyInput(scene, command); !errors.Is(err, world.ErrCommandSequenceNotIncreasing) {
+		t.Fatalf("duplicate input error = %v", err)
+	}
+}
 
 func TestApplyInputQueuesAuthoritativeWorldMove(t *testing.T) {
 	scene := world.NewScene("field", time.Millisecond)

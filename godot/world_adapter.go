@@ -19,8 +19,7 @@ func ApplyInput(scene *world.Scene, command InputCommand) error {
 	if scene.Actor(command.PlayerID) == nil {
 		return errors.New("input player is not in scene")
 	}
-	scene.EnqueueCommand(command.PlayerID, world.MoveCommand{DX: command.MoveX, DY: command.MoveY})
-	return nil
+	return scene.EnqueueSequencedMove(command.PlayerID, command.Sequence, world.MoveCommand{DX: command.MoveX, DY: command.MoveY})
 }
 
 // ApplySkill 将 Godot 技能意图按内容包解析为权威攻击命令。
@@ -43,8 +42,7 @@ func ApplySkill(scene *world.Scene, content game.Content, command SkillCommand) 
 	if err != nil {
 		return err
 	}
-	scene.EnqueueAttack(command.PlayerID, attack)
-	return nil
+	return scene.EnqueueSequencedAttack(command.PlayerID, command.Sequence, attack)
 }
 
 // BuildStateSnapshot 从场景当前权威状态生成一位玩家的 Godot 同步快照。

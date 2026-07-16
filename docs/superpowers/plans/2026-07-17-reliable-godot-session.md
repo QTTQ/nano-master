@@ -16,10 +16,10 @@
 - Modify: `world/scene.go`
 - Test: `world/scene_test.go`
 
-- [ ] 写入失败测试：带序号移动在 Tick 前不确认、Tick 后确认、重复和倒序输入被拒绝、无效移动仍被确认。
-- [ ] 运行 `go test ./world -run 'TestSceneSequenced'`，确认因 API 尚不存在而失败。
-- [ ] 增加场景已接受/已结算序号状态和带序号移动、攻击入口。
-- [ ] 运行 `go test ./world -run 'TestSceneSequenced'`，确认通过。
+- [x] 写入失败测试：带序号移动在 Tick 前不确认、Tick 后确认、重复和倒序输入被拒绝、无效移动仍被确认。
+- [x] 运行 `go test ./world -run 'TestSceneSequenced'`，确认因 API 尚不存在而失败。
+- [x] 增加场景已接受/已结算序号状态和带序号移动、攻击入口。
+- [x] 运行 `go test ./world -run 'TestSceneSequenced'`，确认通过。
 
 ### Task 2: 单玩家连接所有权
 
@@ -28,10 +28,10 @@
 - Modify: `examples/demo/godot/server/main.go`
 - Test: `examples/demo/godot/server/session_test.go`
 
-- [ ] 写入失败测试：新连接代次使旧连接失效，会话并发快照和背包访问安全。
-- [ ] 运行 `go test ./examples/demo/godot/server -run 'TestPlayerSession'`，确认失败。
-- [ ] 为玩家会话增加锁、连接代次、取消函数和权威确认序号。
-- [ ] 运行目标测试，确认通过。
+- [x] 写入失败测试：新连接代次使旧连接失效，会话并发快照和背包访问安全。
+- [x] 运行 `go test ./examples/demo/godot/server -run 'TestPlayerSession'`，确认失败。
+- [x] 为玩家会话增加锁、连接代次、取消函数和权威确认序号。
+- [x] 运行目标测试，确认通过。
 
 ### Task 3: 持续 AOI 快照
 
@@ -39,10 +39,10 @@
 - Modify: `examples/demo/godot/server/main.go`
 - Test: `examples/demo/godot/server/main_test.go`
 
-- [ ] 写入失败测试：登录后不发送命令也能收到后续快照，重复序号不会重复移动。
-- [ ] 运行目标测试并确认失败原因符合预期。
-- [ ] 增加 100ms 快照循环、串行 WebSocket 写入和按权威序号等待逻辑。
-- [ ] 运行 Demo 服务测试，确认通过。
+- [x] 写入失败测试：登录后不发送命令也能收到后续快照，重复序号不会重复移动。
+- [x] 运行目标测试并确认失败原因符合预期。
+- [x] 增加 100ms 快照循环、串行 WebSocket 写入和按权威序号等待逻辑。
+- [x] 运行 Demo 服务测试，确认通过。
 
 ### Task 4: Godot 重连预测恢复
 
@@ -50,16 +50,16 @@
 - Modify: `examples/demo/godot/main.gd`
 - Modify: `examples/demo/godot/README.md`
 
-- [ ] 增加等待登录快照状态，只在收到恢复快照后重发未确认移动。
-- [ ] 使用 `gdlint examples/demo/godot/main.gd` 校验脚本。
-- [ ] 使用 Godot 4 无窗口加载和运行项目。
+- [x] 增加等待登录快照状态，只在收到恢复快照后重发未确认移动。
+- [x] 使用 `gdlint examples/demo/godot/main.gd` 校验脚本。
+- [x] 使用 Godot 4 无窗口加载和运行项目。
 
 ### Task 5: 里程碑验证
 
 **Files:**
 - Modify: `docs/project_loop.md`
 
-- [ ] 运行 `go test ./...`。
-- [ ] 运行 `go test -race ./...`。
-- [ ] 运行 `go vet ./...`。
-- [ ] 更新 M8 状态、风险与下一里程碑。
+- [x] 运行 `go test ./...`。
+- [x] 运行 `go test -race ./...`。
+- [x] 运行 `go vet ./...`。
+- [x] 更新 M8 状态、风险与下一里程碑。

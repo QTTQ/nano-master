@@ -9888,19 +9888,27 @@ func TestRuntimeConfirmStateSyncWindowMissAfterSafeReviveActionLockExpiryClearsS
 	if err := r.MovePlayer("sync-window-safe-lock-expire-mover", 1, 0); err != nil {
 		t.Fatalf("move mover second time: %v", err)
 	}
-	time.Sleep(40 * time.Millisecond)
+	waitForRuntimeCondition(t, time.Second, func() bool {
+		actor := safeScene.Actor("sync-window-safe-lock-expire-mover")
+		if actor == nil {
+			return false
+		}
+		x, _ := actor.Position()
+		return x == 2
+	})
 
 	latest, err := r.SceneSnapshot("sync-window-safe-lock-expire-zone", "sync-window-safe-lock-expire-safe")
 	if err != nil {
 		t.Fatalf("scene snapshot: %v", err)
 	}
 	beforeOutbox := len(conn.Outbox())
-	correction, corrected, err := r.ConfirmStateSync("sync-window-safe-lock-expire-player", latest.Version-2)
+	confirmedVersion := latest.Version - 2
+	correction, corrected, err := r.ConfirmStateSync("sync-window-safe-lock-expire-player", confirmedVersion)
 	if err != nil {
 		t.Fatalf("confirm state sync after expiry: %v", err)
 	}
 	if !corrected {
-		t.Fatalf("expected window miss after safe revive action lock expiry to trigger snapshot correction")
+		t.Fatalf("expected window miss after safe revive action lock expiry to trigger snapshot correction: latest=%d confirmed=%d window=%+v", latest.Version, confirmedVersion, safeScene.EventWindowStatus())
 	}
 	combat, ok := correction.PlayerState.(rt.CombatStateSnapshot)
 	if !ok {

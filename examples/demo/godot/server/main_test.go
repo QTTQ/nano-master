@@ -149,3 +149,111 @@ func TestGodotSessionLoginMoveAndSnapshot(t *testing.T) {
 		t.Fatalf("reconnect snapshot = %#v", snapshot)
 	}
 }
+
+func TestGodotSessionPushesSnapshotsWhileClientIsIdle(t *testing.T) {
+	lifecycleContext, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	scene := world.NewScene("field", 5*time.Millisecond)
+	if err := scene.Start(lifecycleContext); err != nil {
+		t.Fatal(err)
+	}
+	content, err := loadDemoContent()
+	if err != nil {
+		t.Fatal(err)
+	}
+	party, err := game.NewParty("party", "leader", 8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(transport.NewWebSocketHandler(func(sessionContext context.Context, conn *websocket.Conn) {
+		handleSession(sessionContext, lifecycleContext, conn, scene, content, party, newSessionStore())
+	}))
+	defer server.Close()
+
+	clientContext, clientCancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer clientCancel()
+	conn, _, err := websocket.Dial(clientContext, "ws"+server.URL[len("http"):], nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.CloseNow()
+	login, _ := godot.Encode(godot.MessageLogin, godot.LoginCommand{PlayerID: "idle-hero"})
+	if err := conn.Write(clientContext, websocket.MessageText, login); err != nil {
+		t.Fatal(err)
+	}
+	first := readSnapshot(t, clientContext, conn)
+	second := readSnapshot(t, clientContext, conn)
+	if second.Tick <= first.Tick {
+		t.Fatalf("idle snapshot tick did not advance: first=%d second=%d", first.Tick, second.Tick)
+	}
+}
+
+func TestGodotSessionDoesNotApplyDuplicateInputTwice(t *testing.T) {
+	lifecycleContext, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	scene := world.NewScene("field", 5*time.Millisecond)
+	if err := scene.Start(lifecycleContext); err != nil {
+		t.Fatal(err)
+	}
+	content, err := loadDemoContent()
+	if err != nil {
+		t.Fatal(err)
+	}
+	party, err := game.NewParty("party", "leader", 8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessions := newSessionStore()
+	server := httptest.NewServer(transport.NewWebSocketHandler(func(sessionContext context.Context, conn *websocket.Conn) {
+		handleSession(sessionContext, lifecycleContext, conn, scene, content, party, sessions)
+	}))
+	defer server.Close()
+
+	clientContext, clientCancel := context.WithTimeout(context.Background(), time.Second)
+	defer clientCancel()
+	conn, _, err := websocket.Dial(clientContext, "ws"+server.URL[len("http"):], nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.CloseNow()
+	login, _ := godot.Encode(godot.MessageLogin, godot.LoginCommand{PlayerID: "hero"})
+	if err := conn.Write(clientContext, websocket.MessageText, login); err != nil {
+		t.Fatal(err)
+	}
+	readSnapshot(t, clientContext, conn)
+	input, _ := godot.Encode(godot.MessageInput, godot.InputCommand{PlayerID: "hero", Sequence: 1, MoveX: 1})
+	if err := conn.Write(clientContext, websocket.MessageText, input); err != nil {
+		t.Fatal(err)
+	}
+	first := readSnapshotWithSequence(t, clientContext, conn, 1)
+	if err := conn.Write(clientContext, websocket.MessageText, input); err != nil {
+		t.Fatal(err)
+	}
+	second := readSnapshotWithSequence(t, clientContext, conn, 1)
+	if first.Player.X != 1 || second.Player.X != 1 {
+		t.Fatalf("duplicate input positions: first=%d second=%d", first.Player.X, second.Player.X)
+	}
+}
+
+func readSnapshot(t *testing.T, ctx context.Context, conn *websocket.Conn) godot.StateSnapshot {
+	t.Helper()
+	_, data, err := conn.Read(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var snapshot godot.StateSnapshot
+	if err := godot.Decode(data, godot.MessageSnapshot, &snapshot); err != nil {
+		t.Fatal(err)
+	}
+	return snapshot
+}
+
+func readSnapshotWithSequence(t *testing.T, ctx context.Context, conn *websocket.Conn, sequence uint64) godot.StateSnapshot {
+	t.Helper()
+	for {
+		snapshot := readSnapshot(t, ctx, conn)
+		if snapshot.AcknowledgedSequence >= sequence {
+			return snapshot
+		}
+	}
+}

@@ -8,6 +8,7 @@ var predicted := Vector2.ZERO
 var rendered := Vector2.ZERO
 var pending: Array[Dictionary] = []
 var logged_in := false
+var awaiting_login_snapshot := false
 var actors: Dictionary = {}
 var drops: Dictionary = {}
 var nearest_drop_id := ""
@@ -25,6 +26,7 @@ func connect_server() -> void:
 	var error := socket.connect_to_url("ws://127.0.0.1:8080/game")
 	status.text = "Connecting" if error == OK else "Connection failed: %s" % error
 	logged_in = false
+	awaiting_login_snapshot = false
 	reconnect_after = 1.0
 
 func _process(delta: float) -> void:
@@ -39,9 +41,11 @@ func _process(delta: float) -> void:
 		if not logged_in:
 			send_envelope("login", {"playerId": player_id})
 			logged_in = true
+			awaiting_login_snapshot = true
 		status.text = "Connected | arrows/WASD move | predicted sequence %d" % sequence
-		capture_input()
-		capture_skill()
+		if not awaiting_login_snapshot:
+			capture_input()
+			capture_skill()
 	rendered = rendered.lerp(predicted, min(1.0, delta * 15.0))
 	player.position = rendered * CELL_SIZE + Vector2(460, 250)
 
@@ -87,6 +91,7 @@ func read_messages() -> void:
 			status.text = "Party: %s" % str(party_state.get("members", []))
 
 func reconcile(snapshot: Dictionary) -> void:
+	var recovering := awaiting_login_snapshot
 	status.text = "Scene: %s | inventory: %s" % [
 		snapshot.get("sceneId", ""),
 		str(snapshot.get("inventory", {})),
@@ -98,6 +103,7 @@ func reconcile(snapshot: Dictionary) -> void:
 			instance_state.get("completed", false),
 		]
 	var acknowledged := int(snapshot.get("acknowledgedSequence", 0))
+	sequence = max(sequence, acknowledged)
 	var authority: Dictionary = snapshot.get("player", {})
 	predicted = Vector2(float(authority.get("x", 0)), float(authority.get("y", 0)))
 	var remaining: Array[Dictionary] = []
@@ -106,8 +112,15 @@ func reconcile(snapshot: Dictionary) -> void:
 			remaining.append(command)
 			predicted += Vector2(float(command.get("moveX", 0)), float(command.get("moveY", 0)))
 	pending = remaining
+	if recovering:
+		awaiting_login_snapshot = false
+		resend_pending_inputs()
 	update_actors(snapshot.get("actors", []))
 	update_drops(snapshot.get("drops", []))
+
+func resend_pending_inputs() -> void:
+	for command in pending:
+		send_envelope("input", command)
 
 func update_actors(states: Array) -> void:
 	var visible := {}
