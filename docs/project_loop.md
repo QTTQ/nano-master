@@ -113,9 +113,12 @@ godot --headless --path examples/demo/godot --quit-after 5
 - 根包依赖仅保留 `game`、`world`、`godot` 与标准库。
 - 旧 MMO/Web Demo 改为显式导入 `app/runtime` 和可选服务。
 
-### M12 多客户端端到端验收：进行中
+### M12 多客户端端到端验收：完成
 
 - 多 Godot 客户端覆盖 AOI、组队、副本、在途重连和断线恢复。
+- Godot 支持通过 `--player-id` 启动多个独立玩家进程。
+- 两个真实 Godot 4.7.1 客户端同时连接后均通过 AOI 快照发现对方。
+- 修复 Go 空切片编码为 JSON `null` 时的 GDScript 集合类型错误。
 
 ## 非目标
 

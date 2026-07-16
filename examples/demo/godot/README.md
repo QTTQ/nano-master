@@ -21,6 +21,13 @@ go run ./examples/demo/godot/server
 按 `I` 进入由内容配置创建的 `cave-run` 副本场景。
 副本完成后按 `R` 返回大地图。
 
+多客户端调试时可以给每个 Godot 进程传入不同玩家 ID：
+
+```bash
+godot --path examples/demo/godot -- --player-id=hero-a
+godot --path examples/demo/godot -- --player-id=hero-b
+```
+
 连接中断后客户端会自动重连；服务端按玩家 ID 恢复所在场景、背包和最后权威确认序号。
 客户端会在登录快照后重发仍未确认的移动，服务端会拒绝重复或倒序序号，避免丢确认包造成重复移动。
 即使玩家不操作，服务端也会持续推送 AOI 快照，因此其他玩家和怪物状态仍会更新。

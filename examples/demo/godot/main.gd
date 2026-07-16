@@ -14,12 +14,21 @@ var drops: Dictionary = {}
 var nearest_drop_id := ""
 var active_target_id := ""
 var reconnect_after := 0.0
+var exit_when_player_visible := false
 
 @onready var player: ColorRect = $Player
 @onready var status: Label = $Status
 
 func _ready() -> void:
+	apply_command_line()
 	connect_server()
+
+func apply_command_line() -> void:
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--player-id="):
+			player_id = argument.trim_prefix("--player-id=")
+		elif argument == "--exit-when-player-visible":
+			exit_when_player_visible = true
 
 func connect_server() -> void:
 	socket = WebSocketPeer.new()
@@ -116,8 +125,10 @@ func reconcile(snapshot: Dictionary) -> void:
 	if recovering:
 		awaiting_login_snapshot = false
 		resend_pending_inputs()
-	update_actors(snapshot.get("actors", []))
-	update_drops(snapshot.get("drops", []))
+	var actor_states = snapshot.get("actors", [])
+	update_actors(actor_states if actor_states is Array else [])
+	var drop_states = snapshot.get("drops", [])
+	update_drops(drop_states if drop_states is Array else [])
 
 func resend_pending_inputs() -> void:
 	for command in pending:
@@ -133,6 +144,10 @@ func update_actors(states: Array) -> void:
 		if actor_id == "" or actor_id == player_id:
 			continue
 		visible[actor_id] = true
+		if exit_when_player_visible and state.get("kind") == "player":
+			print("MULTIPLAYER_READY:%s:%s" % [player_id, actor_id])
+			get_tree().quit()
+			return
 		if (
 			state.get("kind") == "monster"
 			and bool(state.get("alive", true))
