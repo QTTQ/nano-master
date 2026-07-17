@@ -116,6 +116,11 @@ func TestGodotSessionLoginMoveAndSnapshot(t *testing.T) {
 	if len(snapshot.Drops) != 0 || snapshot.Inventory["slime-gel"] != 1 {
 		t.Fatalf("dead monster emitted another drop: %#v", snapshot)
 	}
+	if actor := scene.Actor("hero"); actor == nil {
+		t.Fatal("hero missing before instance transfer")
+	} else {
+		actor.SetHealth(55)
+	}
 	partyCommand, _ := godot.Encode(godot.MessageParty, godot.PartyCommand{PlayerID: "hero", Action: godot.PartyActionJoin})
 	if err := conn.Write(ctx, websocket.MessageText, partyCommand); err != nil {
 		t.Fatal(err)
@@ -144,6 +149,9 @@ func TestGodotSessionLoginMoveAndSnapshot(t *testing.T) {
 	}
 	if snapshot.SceneID != "cave-run:party" || len(snapshot.Actors) != 3 || snapshot.Instance == nil || snapshot.Instance.Wave != 1 {
 		t.Fatalf("instance snapshot = %#v", snapshot)
+	}
+	if snapshot.Health != 55 || snapshot.Resource != 19 || snapshot.Player != (godot.Position{X: 1, Y: 1}) {
+		t.Fatalf("instance transfer reset player state: %#v", snapshot)
 	}
 	if err := conn.Close(websocket.StatusNormalClosure, "reconnect"); err != nil {
 		t.Fatal(err)

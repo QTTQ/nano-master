@@ -194,14 +194,12 @@ func handleSession(ctx, lifecycleCtx context.Context, conn *websocket.Conn, fiel
 				if current.run == run {
 					return true
 				}
-				current.scene.LeaveActor(playerID)
+				if _, err := current.scene.TransferActorTo(run.Scene(), playerID); err != nil {
+					return false
+				}
 				current.scene = run.Scene()
 				current.run = run
 				current.instanceGroupID = party.ID()
-				current.scene.Enter(world.PlayerEntity(playerID))
-				if err := world.ConfigurePlayerSkillsFromContent(current.scene, playerID, content); err != nil {
-					return false
-				}
 				current.ensureDropDriverLocked(current.scene, content)
 				current.drops = current.drops[:0]
 				return true
@@ -220,10 +218,7 @@ func handleSession(ctx, lifecycleCtx context.Context, conn *websocket.Conn, fiel
 			groupID := ""
 			if state.applyCommand(generation, command.Sequence, true, func(current *playerSession) bool {
 				groupID = current.instanceGroupID
-				if !returnToFieldLocked(current, field, playerID) {
-					return false
-				}
-				return world.ConfigurePlayerSkillsFromContent(current.scene, playerID, content) == nil
+				return returnToFieldLocked(current, field, playerID)
 			}) {
 				if instances != nil && groupID != "" {
 					instances.Leave(groupID, playerID)

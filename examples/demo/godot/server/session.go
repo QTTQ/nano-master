@@ -149,13 +149,12 @@ func returnToFieldLocked(state *playerSession, field *world.Scene, playerID stri
 	if state.run == nil || !state.run.Completed() {
 		return false
 	}
-	state.scene.LeaveActor(playerID)
+	if _, err := state.scene.TransferActorTo(field, playerID); err != nil {
+		return false
+	}
 	state.scene = field
 	state.run = nil
 	state.instanceGroupID = ""
 	state.drops = nil
-	if field.Actor(playerID) == nil {
-		field.Enter(world.PlayerEntity(playerID))
-	}
 	return true
 }
