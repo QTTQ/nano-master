@@ -64,9 +64,9 @@
 
 **Files:** `app/app.go`、`app/app_test.go`。
 
-- [ ] 失败 race 测试：零值 App 并发 Runtime/Start/Stop/Done。
-- [ ] 统一 Runtime 初始化和同步读取。
-- [ ] 运行 app race 测试并提交。
+- [x] 失败 race 测试：零值 App 并发 Runtime/Start/Stop/Done。
+- [x] 统一 Runtime 初始化和同步读取。
+- [x] 运行 app race 测试并提交。
 
 ### Task 8: 全量验收
 

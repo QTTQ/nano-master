@@ -151,9 +151,10 @@ godot --headless --path examples/demo/godot --quit-after 5
 - 拒绝未知 JSON 字段，深拷贝内容切片，保护启动校验结果。
 - Engine、InstanceManager、InstanceRun、掉落驱动和内容查询均不暴露共享嵌套切片。
 
-### M19 可选 App 并发生命周期：进行中
+### M19 可选 App 并发生命周期：完成
 
 - 零值 App 并发 Runtime、Start、Stop、Done 无竞态。
+- App 串行化 Runtime 创建和启停，避免并发重置底层生命周期原语。
 
 ## 非目标
 

@@ -50,3 +50,30 @@ func TestZeroValueAppCreatesOneRuntimeConcurrently(t *testing.T) {
 		}
 	}
 }
+
+func TestZeroValueAppConcurrentLifecycleIsRaceFree(t *testing.T) {
+	var application app.App
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var group sync.WaitGroup
+	for index := 0; index < 128; index++ {
+		group.Add(1)
+		go func(operation int) {
+			defer group.Done()
+			switch operation % 4 {
+			case 0:
+				_ = application.Runtime()
+			case 1:
+				_ = application.Start(ctx)
+			case 2:
+				_ = application.Stop(context.Background())
+			case 3:
+				_ = application.Done()
+			}
+		}(index)
+	}
+	group.Wait()
+	if application.Runtime() == nil {
+		t.Fatal("expected one runtime after concurrent lifecycle calls")
+	}
+}
