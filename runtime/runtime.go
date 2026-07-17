@@ -1164,7 +1164,7 @@ func (r *Runtime) ResetInstanceEncounter(instanceID string) (instances.Progress,
 		err      error
 	)
 	if scene != nil {
-		prepared, err = prepareInstanceSceneBlueprint(r.instanceSceneBlueprints.Get(instanceID))
+		prepared, err = prepareInstanceSceneBlueprint(r.instanceSceneBlueprints.get(instanceID))
 		if err != nil {
 			return instances.Progress{}, err
 		}
@@ -2066,7 +2066,7 @@ func (r *Runtime) provisionInstance(instance matchmaking.Instance) (matchmaking.
 	if err := attachInstanceSceneBlueprint(zone, instanceScene, blueprint); err != nil {
 		return matchmaking.Instance{}, err
 	}
-	r.instanceSceneBlueprints.Set(instance.ID, blueprint)
+	r.instanceSceneBlueprints.set(instance.ID, blueprint)
 	// 副本实例默认继承模板场景的复活策略，避免每个实例都重复配置墓地或安全区落点。
 	r.inheritSceneReviveDestination(instance.ZoneID, instance.SceneTemplateID, sceneID)
 	// 副本实例默认继承模板场景的重置回位策略，避免业务每次实例化都重新设置一次。
@@ -2118,7 +2118,7 @@ func (r *Runtime) cleanupInstanceSceneArtifacts(instanceID, zoneID, sceneID stri
 		}
 		zone.RemoveScene(sceneID)
 	}
-	r.instanceSceneBlueprints.Delete(instanceID)
+	r.instanceSceneBlueprints.delete(instanceID)
 	r.clearSceneCombatFormulaBindings(zoneID, sceneID)
 	r.ClearSceneReviveDestination(zoneID, sceneID)
 	r.ClearSceneInstanceResetPlayerPlacement(zoneID, sceneID)

@@ -1345,10 +1345,10 @@ func (r *Runtime) confirmStateSync(playerID string, clientCursor ClientSyncCurso
 		if preferObserverFrames {
 			collector := r.ensureSceneSyncCollector(zoneID, sceneID, playerID)
 			if collector != nil {
-				if collector.NeedsSnapshotCorrection() && collector.HasReplayFrames() {
+				if collector.NeedsSnapshotCorrection() && collector.hasReplayFrames() {
 					forceObserverCorrection = true
 				}
-				if clientCursor.InterestRevision != 0 && collector.HasReplayFrames() && clientCursor.InterestRevision != collector.InterestRevision() {
+				if clientCursor.InterestRevision != 0 && collector.hasReplayFrames() && clientCursor.InterestRevision != collector.interestRevision() {
 					forceObserverCorrection = true
 				}
 			}
@@ -1480,7 +1480,7 @@ func (r *Runtime) tryReplayObserverFrames(playerID, zoneID, sceneID string, scen
 	}
 	collector := r.ensureSceneSyncCollector(zoneID, sceneID, playerID)
 	if clientCursor.FrameVersion == 0 && clientCursor.InterestRevision == 0 {
-		if collector == nil || !collector.HasReplayFrames() {
+		if collector == nil || !collector.hasReplayFrames() {
 			return nil, false, nil
 		}
 	} else if clientCursor.FrameVersion == 0 && clientCursor.InterestRevision != 0 {
@@ -1493,11 +1493,11 @@ func (r *Runtime) tryReplayObserverFrames(playerID, zoneID, sceneID string, scen
 	if collector.NeedsSnapshotCorrection() {
 		return nil, false, nil
 	}
-	if clientCursor.InterestRevision != 0 && clientCursor.InterestRevision != collector.InterestRevision() {
+	if clientCursor.InterestRevision != 0 && clientCursor.InterestRevision != collector.interestRevision() {
 		return nil, false, nil
 	}
 
-	frames, ok := collector.FramesAfter(clientCursor.FrameVersion)
+	frames, ok := collector.framesAfter(clientCursor.FrameVersion)
 	if !ok || len(frames) == 0 {
 		return nil, false, nil
 	}

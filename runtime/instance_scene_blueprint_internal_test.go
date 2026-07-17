@@ -135,7 +135,7 @@ func TestRuntimeResetInstanceEncounterDoesNotAdvanceProgressWhenBlueprintInvalid
 		t.Fatalf("expected instance progress snapshot")
 	}
 
-	r.instanceSceneBlueprints.Set(instance.ID, instanceSceneBlueprint{
+	r.instanceSceneBlueprints.set(instance.ID, instanceSceneBlueprint{
 		swarms: []swarm.GroupSnapshot{
 			{
 				GroupID:      "broken-swarm",

@@ -89,6 +89,7 @@ type ClosedAuctionListingSummary struct {
 
 type runtimeTradeArchiveStore struct{ runtime *Runtime }
 
+// SaveTradeArchive 把交易归档委托给 Runtime 配置的持久化仓储。
 func (s runtimeTradeArchiveStore) SaveTradeArchive(record trade.ArchiveRecord) error {
 	if s.runtime == nil {
 		return nil
@@ -98,6 +99,7 @@ func (s runtimeTradeArchiveStore) SaveTradeArchive(record trade.ArchiveRecord) e
 
 type runtimeClosedAuctionListingStore struct{ runtime *Runtime }
 
+// SaveClosedListing 把已关闭拍卖挂单委托给 Runtime 的归档路径。
 func (s runtimeClosedAuctionListingStore) SaveClosedListing(listing auction.Listing) error {
 	if s.runtime == nil {
 		return nil

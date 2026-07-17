@@ -20,6 +20,7 @@ func NewSwarmCombatDriver() Driver {
 	}
 }
 
+// Tick 在场景循环内推进轻量怪群索敌和权威伤害结算。
 func (d *swarmCombatDriver) Tick(scene *Scene) {
 	if scene == nil {
 		return

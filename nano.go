@@ -12,11 +12,13 @@ import (
 // Version 表示当前框架版本。
 const Version = "0.7.0"
 
+// Actor 类别常量直接复用 world 定义，方便最小接入代码避免重复导入。
 const (
 	ActorKindPlayer  = world.ActorKindPlayer
 	ActorKindMonster = world.ActorKindMonster
 )
 
+// 以下类型别名构成根包的精简公开 API，底层职责仍由各专用包承担。
 type (
 	Content           = game.Content
 	Map               = game.Map

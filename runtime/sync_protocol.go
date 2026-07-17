@@ -9,6 +9,7 @@ import (
 // 这层协议把增量帧、事件回放和快照纠偏收敛到同一个对外模型里，便于网关和恢复流程统一消费。
 type ObserverSyncMode string
 
+// 观察者同步模式常量描述增量、事件回放和快照纠偏三条传输路径。
 const (
 	ObserverSyncModeDeltaFrame         ObserverSyncMode = "delta_frame"
 	ObserverSyncModeEventReplay        ObserverSyncMode = "event_replay"
@@ -19,6 +20,7 @@ const (
 // 运行时可以基于这个等级调整远距对象广播节奏，客户端也能据此调低边缘表现细节。
 type SceneSyncPressure string
 
+// 场景同步压力常量用于调整不同兴趣层的下发节奏。
 const (
 	SceneSyncPressureNormal   SceneSyncPressure = "normal"
 	SceneSyncPressureBusy     SceneSyncPressure = "busy"
@@ -37,6 +39,7 @@ type SceneSyncPressureConfig struct {
 // 目标在不同兴趣层之间切换时，客户端可见字段集合可能变化，因此需要单独记录并参与修订号判断。
 type InterestLayer string
 
+// 兴趣层常量描述核心、近距和远距对象的同步优先级。
 const (
 	InterestLayerCore InterestLayer = "core"
 	InterestLayerNear InterestLayer = "near"

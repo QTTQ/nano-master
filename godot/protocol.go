@@ -43,6 +43,7 @@ type PickupCommand struct {
 // PartyAction 是 Godot 队伍命令动作。
 type PartyAction string
 
+// PartyActionJoin 表示玩家请求加入当前演示队伍。
 const PartyActionJoin PartyAction = "join"
 
 // PartyCommand 请求执行轻量队伍动作。

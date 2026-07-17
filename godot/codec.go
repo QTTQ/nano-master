@@ -8,6 +8,7 @@ import (
 // MessageType 是 Godot 与权威世界之间的稳定消息类型。
 type MessageType string
 
+// Godot 协议消息类型用于统一路由客户端命令和服务端快照。
 const (
 	MessageLogin    MessageType = "login"
 	MessageInput    MessageType = "input"
@@ -28,7 +29,7 @@ type Envelope struct {
 // Encode 把协议载荷编码为统一 JSON 消息。
 func Encode(messageType MessageType, payload any) ([]byte, error) {
 	if messageType == "" {
-		return nil, errors.New("Godot message type is required")
+		return nil, errors.New("godot message type is required")
 	}
 	data, err := json.Marshal(payload)
 	if err != nil {
@@ -47,7 +48,7 @@ func Decode(data []byte, expected MessageType, target any) error {
 		return errors.New("unexpected Godot message type")
 	}
 	if target == nil {
-		return errors.New("Godot decode target is required")
+		return errors.New("godot decode target is required")
 	}
 	return json.Unmarshal(envelope.Payload, target)
 }

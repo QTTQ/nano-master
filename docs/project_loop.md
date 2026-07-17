@@ -175,6 +175,13 @@ godot --headless --path examples/demo/godot --quit-after 5
 - 修复过期 Go 版本、旧根 API、旧分支名称和不存在的 cluster proto 构建入口。
 - Makefile 提供当前可执行的 test、race、vet、check 和 Godot 验收目标。
 
+### M21 中文公开 API 注释守卫：完成
+
+- 新增 Go AST 测试，扫描全部生产 Go 文件中的导出类型、值、函数和方法。
+- 中文职责注释缺口从 64 个收口到 0。
+- 私有蓝图存储和同步收集器不再暴露无意义的大写方法。
+- 示例连接、Driver、Picker 和 Runtime 仓储适配器的接口实现均有中文说明。
+
 ## 非目标
 
 - 多数据中心和超大规模集群治理。

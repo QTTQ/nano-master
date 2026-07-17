@@ -16,6 +16,7 @@ type monsterDriver struct {
 	spawned bool
 }
 
+// Tick 在场景循环中生成并驱动演示怪物追踪最近玩家。
 func (d *monsterDriver) Tick(scene *nano.Scene) {
 	if !d.spawned {
 		scene.Enter(nano.NewMonster("slime-1", 6, 2, 40))

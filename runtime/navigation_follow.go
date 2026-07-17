@@ -187,6 +187,7 @@ func (r *Runtime) ensureNavigationDriver(zoneID, sceneID string, scene *world.Sc
 	})
 }
 
+// Tick 推进当前场景内由 Runtime 管理的自动寻路任务。
 func (d *runtimeNavigationDriver) Tick(scene *world.Scene) {
 	if d == nil || d.runtime == nil || scene == nil {
 		return

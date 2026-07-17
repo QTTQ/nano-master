@@ -29,21 +29,21 @@ func newInstanceSceneBlueprintStore() instanceSceneBlueprintStore {
 	}
 }
 
-func (s *instanceSceneBlueprintStore) Set(instanceID string, blueprint instanceSceneBlueprint) {
+func (s *instanceSceneBlueprintStore) set(instanceID string, blueprint instanceSceneBlueprint) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	s.blueprints[instanceID] = cloneInstanceSceneBlueprint(blueprint)
 }
 
-func (s *instanceSceneBlueprintStore) Get(instanceID string) instanceSceneBlueprint {
+func (s *instanceSceneBlueprintStore) get(instanceID string) instanceSceneBlueprint {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
 	return cloneInstanceSceneBlueprint(s.blueprints[instanceID])
 }
 
-func (s *instanceSceneBlueprintStore) Delete(instanceID string) {
+func (s *instanceSceneBlueprintStore) delete(instanceID string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 

@@ -224,7 +224,7 @@ func (c *sceneSyncCollector) setZoneID(zoneID string) {
 	c.zoneID = zoneID
 }
 
-func (c *sceneSyncCollector) HasReplayFrames() bool {
+func (c *sceneSyncCollector) hasReplayFrames() bool {
 	if c == nil {
 		return false
 	}
@@ -233,7 +233,7 @@ func (c *sceneSyncCollector) HasReplayFrames() bool {
 	return len(c.state.frameWindow) > 0
 }
 
-func (c *sceneSyncCollector) InterestRevision() uint64 {
+func (c *sceneSyncCollector) interestRevision() uint64 {
 	if c == nil {
 		return 0
 	}
@@ -242,7 +242,7 @@ func (c *sceneSyncCollector) InterestRevision() uint64 {
 	return c.state.InterestRevision()
 }
 
-func (c *sceneSyncCollector) FramesAfter(frameVersion uint64) ([]ObserverSyncFrame, bool) {
+func (c *sceneSyncCollector) framesAfter(frameVersion uint64) ([]ObserverSyncFrame, bool) {
 	if c == nil {
 		return nil, false
 	}
@@ -251,7 +251,7 @@ func (c *sceneSyncCollector) FramesAfter(frameVersion uint64) ([]ObserverSyncFra
 	return c.state.FramesAfter(frameVersion)
 }
 
-func (c *sceneSyncCollector) CurrentFrameVersion() uint64 {
+func (c *sceneSyncCollector) currentFrameVersion() uint64 {
 	if c == nil {
 		return 0
 	}

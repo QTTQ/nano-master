@@ -143,6 +143,7 @@ func FixedPicker(offset int) Picker {
 
 type fixedPicker int
 
+// Pick 返回限制在有效权重范围内的固定抽取位置。
 func (p fixedPicker) Pick(totalWeight int) int {
 	if totalWeight <= 0 {
 		return 0

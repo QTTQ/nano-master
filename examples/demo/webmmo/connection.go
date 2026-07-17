@@ -12,10 +12,12 @@ type browserConnection struct {
 	closed bool
 }
 
+// ID 返回浏览器会话对应的演示连接 ID。
 func (c *browserConnection) ID() string {
 	return c.id
 }
 
+// Send 把运行时输出追加到浏览器会话的事件缓冲。
 func (c *browserConnection) Send(payload []byte) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -26,6 +28,7 @@ func (c *browserConnection) Send(payload []byte) error {
 	return nil
 }
 
+// Close 标记演示连接已关闭，阻止后续输出进入会话缓冲。
 func (c *browserConnection) Close() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()

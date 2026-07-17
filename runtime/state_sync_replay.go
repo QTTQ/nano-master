@@ -48,7 +48,7 @@ func (r *Runtime) resetSceneSyncCollector(zoneID, sceneID, playerID string, scen
 	var frameVersion uint64
 	if value, ok := r.sceneSyncCollectors.Load(playerID); ok {
 		if entry, ok := value.(*playerSceneSyncCollector); ok && entry != nil && entry.collector != nil {
-			frameVersion = entry.collector.CurrentFrameVersion()
+			frameVersion = entry.collector.currentFrameVersion()
 		}
 	}
 
@@ -110,7 +110,7 @@ func (r *Runtime) hasObserverFrameWindow(zoneID, sceneID, playerID string) bool 
 	if collector == nil {
 		return false
 	}
-	return collector.HasReplayFrames()
+	return collector.hasReplayFrames()
 }
 
 // buildObserverSnapshotCorrection 把现有权威快照包装成观察者同步协议里的纠偏帧。
@@ -131,9 +131,9 @@ func (r *Runtime) buildObserverSnapshotCorrection(zoneID, sceneID, playerID stri
 		frame.ServerTick = scene.TickCount()
 	}
 	if collector := r.ensureSceneSyncCollector(zoneID, sceneID, playerID); collector != nil {
-		frame.FrameVersion = collector.CurrentFrameVersion() + 1
-		frame.BaseVersion = collector.CurrentFrameVersion()
-		frame.InterestRevision = collector.InterestRevision()
+		frame.FrameVersion = collector.currentFrameVersion() + 1
+		frame.BaseVersion = collector.currentFrameVersion()
+		frame.InterestRevision = collector.interestRevision()
 	}
 	if authoritative.Snapshot != nil {
 		snapshot := *authoritative.Snapshot
