@@ -23,7 +23,7 @@
 ## world
 
 - `NewScene`、`NewSceneFromMapContent`。
-- `Scene.Start`、`Scene.Enter`、`Scene.LeaveActor`。
+- `Scene.Start`、`Scene.Enter`、`Scene.LeaveActor`；Scene 使用非空上下文且单实例只启动一次。
 - `Scene.EnqueueSequencedMove/Attack/Skill`。
 - `Scene.Snapshot`、`RecentEventsAfter`、`EventWindowStatus`。
 - `Scene.SetNavigationGrid/SetAOIRadius/AddDriver`。
@@ -32,6 +32,7 @@
 - `NewConfiguredDropDriver`、`NewInstanceManager`。
 
 非序号入队 API 返回 `ErrCommandQueueFull`；网络层不得阻塞等待场景队列。
+无效、空 ID 或重复 Actor 进入会返回 nil，不能用重复 Enter 覆盖已有权威状态。
 
 ## godot
 

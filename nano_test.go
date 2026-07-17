@@ -71,3 +71,21 @@ func TestGameEngineOwnsImmutableContentCopy(t *testing.T) {
 		t.Fatalf("engine content was mutated through Content result: %#v", second)
 	}
 }
+
+func TestGameEngineRejectsDuplicatePlayerEntry(t *testing.T) {
+	content := nano.Content{Maps: []nano.Map{{ID: "field", Width: 8, Height: 8}}}
+	engine, err := nano.NewGame(content, time.Millisecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := engine.EnterPlayer("field", "hero")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := engine.EnterPlayer("field", "hero"); err == nil {
+		t.Fatal("duplicate player entry was accepted")
+	}
+	if engine.Scene("field").Actor("hero") != first {
+		t.Fatal("duplicate player entry replaced authoritative state")
+	}
+}

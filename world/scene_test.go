@@ -16,6 +16,81 @@ import (
 	"github.com/QTTQ/nano-master/world/swarm"
 )
 
+func TestSceneRejectsInvalidAndDuplicateEntries(t *testing.T) {
+	scene := world.NewScene("entry-validation", time.Millisecond)
+	if actor := scene.Enter(nil); actor != nil {
+		t.Fatalf("nil entity entered scene: %#v", actor)
+	}
+	if actor := scene.Enter(world.PlayerEntity("")); actor != nil {
+		t.Fatalf("empty entity id entered scene: %#v", actor)
+	}
+	if actor := scene.EnterPlayer(nil); actor != nil {
+		t.Fatalf("nil player context entered scene: %#v", actor)
+	}
+
+	first := scene.Enter(world.PlayerEntity("hero"))
+	if first == nil {
+		t.Fatal("valid player did not enter scene")
+	}
+	if duplicate := scene.Enter(world.NewMonster("hero", 5, 6, 10)); duplicate != nil {
+		t.Fatalf("duplicate actor replaced existing player: %#v", duplicate)
+	}
+	if scene.Actor("hero") != first {
+		t.Fatal("duplicate entry changed the existing actor")
+	}
+
+	contextPlayer := scene.EnterPlayer(player.NewContext("context-hero"))
+	if contextPlayer == nil {
+		t.Fatal("valid player context did not enter scene")
+	}
+	if duplicate := scene.EnterPlayer(player.NewContext("context-hero")); duplicate != nil {
+		t.Fatalf("duplicate player context replaced existing actor: %#v", duplicate)
+	}
+	if scene.Actor("context-hero") != contextPlayer {
+		t.Fatal("duplicate player context changed the existing actor")
+	}
+
+	transferred := scene.EnterTransferredPlayer(player.NewContext("transfer-hero"), nil)
+	if transferred == nil {
+		t.Fatal("valid transferred player did not enter scene")
+	}
+	if duplicate := scene.EnterTransferredPlayer(player.NewContext("transfer-hero"), nil); duplicate != nil {
+		t.Fatalf("duplicate transferred player replaced existing actor: %#v", duplicate)
+	}
+	if scene.Actor("transfer-hero") != transferred {
+		t.Fatal("duplicate transferred player changed the existing actor")
+	}
+}
+
+func TestSceneIgnoresNilDriver(t *testing.T) {
+	scene := world.NewScene("nil-driver", time.Millisecond)
+	scene.AddDriver(nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := scene.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(10 * time.Millisecond)
+	if scene.TickCount() == 0 {
+		t.Fatal("nil driver stopped the scene tick")
+	}
+}
+
+func TestSceneStartRejectsNilContext(t *testing.T) {
+	scene := world.NewScene("nil-context", time.Millisecond)
+	//lint:ignore SA1012 这里专门验证公开 API 对 nil 上下文返回错误。
+	if err := scene.Start(nil); err == nil {
+		t.Fatal("nil context started an unowned scene tick")
+	}
+}
+
+func TestNilSceneStartReturnsError(t *testing.T) {
+	var scene *world.Scene
+	if err := scene.Start(context.Background()); err == nil {
+		t.Fatal("nil scene start was accepted")
+	}
+}
+
 func TestSceneAuthoritativeSkillConsumesResourceAndEnforcesCooldown(t *testing.T) {
 	scene := world.NewScene("skill-authority", 10*time.Millisecond)
 	hero := scene.Enter(world.PlayerEntity("hero"))

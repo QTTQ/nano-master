@@ -175,11 +175,17 @@ func (s *Scene) ID() string {
 	return s.id
 }
 
-// Start 启动场景 Tick 循环。
-// 同一个场景实例只允许启动一次，避免重复创建多个定时器导致逻辑重放。
+// Start 使用非空上下文启动场景 Tick 循环。
+// 同一个场景实例只允许启动一次，上下文负责结束 Tick，避免产生无人管理的后台仿真。
 func (s *Scene) Start(ctx context.Context) error {
+	if s == nil {
+		return errors.New("scene is required")
+	}
 	if s.interval <= 0 {
 		return errors.New("scene interval must be positive")
+	}
+	if ctx == nil {
+		return errors.New("scene context is required")
 	}
 	s.mu.Lock()
 	if s.started {
@@ -215,8 +221,11 @@ func (s *Scene) Start(ctx context.Context) error {
 	return nil
 }
 
-// AddDriver 向场景注册一个 Tick 驱动器。
+// AddDriver 向场景注册一个 Tick 驱动器；nil 驱动会被忽略。
 func (s *Scene) AddDriver(driver Driver) {
+	if s == nil || driver == nil {
+		return
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if initializer, ok := driver.(driverInitializer); ok {
@@ -376,8 +385,16 @@ func (s *Scene) SetDamageCalculator(calculator DamageCalculator) {
 }
 
 // Enter 把一个通用实体放入场景。
+// 实体为空、ID 为空或同 ID Actor 已存在时返回 nil，已有权威状态不会被静默覆盖。
 func (s *Scene) Enter(entity Entity) *SceneActor {
+	if s == nil || entity == nil || entity.ID() == "" {
+		return nil
+	}
 	s.mu.Lock()
+	if s.actors[entity.ID()] != nil {
+		s.mu.Unlock()
+		return nil
+	}
 
 	actor := newSceneActorFromEntity(entity)
 	s.enterActorLocked(actor)
@@ -386,8 +403,16 @@ func (s *Scene) Enter(entity Entity) *SceneActor {
 }
 
 // EnterPlayer 把玩家上下文转换成场景内 Actor。
+// 上下文无效或同 ID Actor 已存在时返回 nil。
 func (s *Scene) EnterPlayer(ctx *player.Context) *SceneActor {
+	if s == nil || ctx == nil || ctx.ID() == "" {
+		return nil
+	}
 	s.mu.Lock()
+	if s.actors[ctx.ID()] != nil {
+		s.mu.Unlock()
+		return nil
+	}
 
 	actor := newPlayerSceneActor(ctx)
 	s.allocatePlayerEntryLocked(actor, true)
@@ -397,9 +422,16 @@ func (s *Scene) EnterPlayer(ctx *player.Context) *SceneActor {
 }
 
 // EnterTransferredPlayer 把一个已有运行时状态的玩家迁移进目标场景。
-// 这个入口用于跨图、跨分片或跨副本迁移，要求保留当前位置、生命值和存活状态。
+// 这个入口用于跨图、跨分片或跨副本迁移；上下文无效或目标场景已有同 ID Actor 时返回 nil。
 func (s *Scene) EnterTransferredPlayer(ctx *player.Context, from *SceneActor) *SceneActor {
+	if s == nil || ctx == nil || ctx.ID() == "" {
+		return nil
+	}
 	s.mu.Lock()
+	if s.actors[ctx.ID()] != nil {
+		s.mu.Unlock()
+		return nil
+	}
 
 	actor := newTransferredPlayerSceneActor(ctx, from)
 	s.allocatePlayerEntryLocked(actor, false)
@@ -1253,6 +1285,9 @@ func (s *Scene) runDrivers() {
 	s.mu.RUnlock()
 
 	for _, driver := range drivers {
+		if driver == nil {
+			continue
+		}
 		driver.Tick(s)
 	}
 }

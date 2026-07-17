@@ -94,12 +94,16 @@ func (e *GameEngine) World() *World { return e.world }
 func (e *GameEngine) Scene(mapID string) *Scene { return e.scenes[mapID] }
 
 // EnterPlayer 按地图出生点和内容默认技能把玩家加入权威场景。
+// 同一玩家已经在地图内时返回错误，不会通过重复进入重置权威状态。
 func (e *GameEngine) EnterPlayer(mapID, playerID string) (*world.SceneActor, error) {
 	scene := e.Scene(mapID)
 	if scene == nil || playerID == "" {
 		return nil, errors.New("valid game player entry is required")
 	}
 	actor := scene.Enter(world.PlayerEntity(playerID))
+	if actor == nil {
+		return nil, errors.New("player already exists in game scene")
+	}
 	scene.RepositionPlayerToSpawn(playerID)
 	if err := world.ConfigurePlayerSkillsFromContent(scene, playerID, e.content); err != nil {
 		scene.LeaveActor(playerID)

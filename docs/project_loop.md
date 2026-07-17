@@ -190,6 +190,14 @@ godot --headless --path examples/demo/godot --quit-after 5
 - 修复副本重置与导航 Tick 交错时，旧 MoveTo 快照可能重新插回任务表的逻辑竞态。
 - 每次自动寻路使用独立任务代次，取消、切图和重置后的旧 Tick 不能复活或误删新任务。
 
+### M23 主路径模块复审：完成
+
+- 按 `nano → game → world → godot → transport` 复核公开文档、输入校验、生命周期、并发与同步边界。
+- `Scene` 对 nil 实体、空 ID、重复 Actor、nil Driver、nil Scene 和 nil 启动上下文均采用明确拒绝或忽略语义，不再 panic 或覆盖权威状态。
+- `GameEngine.EnterPlayer` 拒绝同地图重复进入，避免借重复登录重置 Actor。
+- 重新核对死亡事件掉落、跨场景状态迁移、怪物模板身份、网络连接回收、无导航单步限制和 Godot 掉落删除，当前实现与测试一致。
+- 未对只有风格争议、无法复现或没有用户影响的线索做额外改造。
+
 ## 非目标
 
 - 多数据中心和超大规模集群治理。
