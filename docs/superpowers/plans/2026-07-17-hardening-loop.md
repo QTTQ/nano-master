@@ -70,8 +70,8 @@
 
 ### Task 8: 全量验收
 
-- [ ] `go test ./...`
-- [ ] `go test -race ./...`
-- [ ] `go vet ./...`
-- [ ] `gdlint` 与真实 Godot 双客户端验收。
-- [ ] 标记 M13–M19 全部完成。
+- [x] `go test ./...`
+- [x] `go test -race ./...`
+- [x] `go vet ./...`
+- [x] `gdlint` 与真实 Godot 双客户端验收。
+- [x] 标记 M13–M19 全部完成。

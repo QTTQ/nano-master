@@ -158,6 +158,15 @@ godot --headless --path examples/demo/godot --quit-after 5
 - 零值 App 并发 Runtime、Start、Stop、Done 无竞态。
 - App 串行化 Runtime 创建和启停，避免并发重置底层生命周期原语。
 
+## M13–M19 最终验收
+
+- `go test ./...` 通过。
+- `go test -race ./...` 通过。
+- `go vet ./...` 通过。
+- `gdlint examples/demo/godot/main.gd` 通过。
+- Godot 4.7 掉落纠偏自测和主场景无窗口运行通过。
+- 两个真实 Godot 客户端同时连接后，双方均通过 AOI 快照发现对方。
+
 ## 非目标
 
 - 多数据中心和超大规模集群治理。
