@@ -48,14 +48,12 @@
 当前仓库的主路径是：
 
 - `nano`
-- `app`
-- `runtime`
-- `gateway`
-- `player`
+- `game`
 - `world`
-- `connection`
+- `godot`
 - `transport`
-- `serialize`
+
+`app/runtime/gateway/player/connection/serialize` 和独立服务包属于可选扩展路径，不占据最小 Godot 游戏入口。
 
 默认不要重新引入旧 `component/session/cluster` 模型。
 

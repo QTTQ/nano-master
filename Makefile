@@ -1,16 +1,17 @@
-### Makefile for nano
-GO        := GO111MODULE=on go
-GOBUILD   := GO111MODULE=on CGO_ENABLED=0 $(GO) build
-
-ARCH      := "`uname -s`"
-LINUX     := "Linux"
-MAC       := "Darwin"
-
-
-.PHONY: test proto
+.PHONY: test race vet check godot-check
 
 test:
-	go test -v ./...
+	go test ./...
 
-proto:
-	@cd ./cluster/clusterpb/proto/ && protoc --go_out=plugins=grpc:../ *.proto
+race:
+	go test -race ./...
+
+vet:
+	go vet ./...
+
+check: test race vet
+
+godot-check:
+	gdlint examples/demo/godot/main.gd
+	godot --headless --path examples/demo/godot -- --test-drop-reconcile
+	godot --headless --path examples/demo/godot --quit-after 5

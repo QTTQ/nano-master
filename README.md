@@ -87,13 +87,12 @@ if err := engine.Start(context.Background()); err != nil {
 ## 质量检查
 
 ```bash
-go test ./...
-go test -race ./...
-go vet ./...
+make check
 ```
 
 详细任务状态见 [docs/project_loop.md](./docs/project_loop.md)。
 Godot 接入和内容替换见 [docs/godot_quickstart.md](./docs/godot_quickstart.md)。
+完整开发与维护文档见 [docs/manual/README.md](./docs/manual/README.md)。
 
 ## License
 

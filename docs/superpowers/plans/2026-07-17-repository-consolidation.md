@@ -14,13 +14,13 @@
 
 **Files:** `README.md`、`CONTRIBUTING.md`、`Makefile`、`docs/`。
 
-- [ ] 删除已完成的历史 `docs/superpowers` 文件，只保留本轮设计与计划。
-- [ ] 重写 `docs/get_started.md`，仅使用当前 `nano.NewGame`、`game/world/godot/transport` API。
-- [ ] 收口 `docs/manual` 为架构、API、扩展和可选 Runtime 四类文档。
-- [ ] 修复 `CONTRIBUTING.md` 的 Go 版本、分支、质量检查和中文注释规则。
-- [ ] 删除不存在的 `cluster` proto 构建目标，增加 `test/race/vet/check`。
-- [ ] 用文本扫描确认正式文档不再引用已删除根 API。
-- [ ] 运行 `go test ./...`、`go test -race ./...`、`go vet ./...` 并提交。
+- [x] 删除已完成的历史 `docs/superpowers` 文件，只保留本轮设计与计划。
+- [x] 重写 `docs/get_started.md`，仅使用当前 `nano.NewGame`、`game/world/godot/transport` API。
+- [x] 收口 `docs/manual` 为架构、API、扩展和可选 Runtime 四类文档。
+- [x] 修复 `CONTRIBUTING.md` 的 Go 版本、分支、质量检查和中文注释规则。
+- [x] 删除不存在的 `cluster` proto 构建目标，增加 `test/race/vet/check`。
+- [x] 用文本扫描确认正式文档不再引用已删除根 API。
+- [x] 运行 `go test ./...`、`go test -race ./...`、`go vet ./...` 并提交。
 
 ### Task 2: M21 中文公开 API 注释守卫
 
@@ -72,4 +72,3 @@
 - [ ] 中文 API 注释守卫通过。
 - [ ] `gdlint`、Godot 掉落自测、主场景和双客户端 AOI 验收通过。
 - [ ] 更新 `docs/project_loop.md`，标记 M20–M24 完成。
-

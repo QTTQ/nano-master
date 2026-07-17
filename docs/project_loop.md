@@ -78,7 +78,7 @@
 
 ```bash
 gdlint examples/demo/godot/main.gd
-godot --headless --path examples/demo/godot --editor --quit
+godot --headless --path examples/demo/godot -- --test-drop-reconcile
 godot --headless --path examples/demo/godot --quit-after 5
 ```
 
@@ -166,6 +166,14 @@ godot --headless --path examples/demo/godot --quit-after 5
 - `gdlint examples/demo/godot/main.gd` 通过。
 - Godot 4.7 掉落纠偏自测和主场景无窗口运行通过。
 - 两个真实 Godot 客户端同时连接后，双方均通过 AOI 快照发现对方。
+
+### M20 文档与构建入口收口：完成
+
+- 删除 26 份已完成且引用旧结构的历史实施草稿。
+- 正式文档围绕 `nano → game → world → godot → transport` 重写。
+- `app/runtime` 和独立服务包收口为单独的可选扩展文档。
+- 修复过期 Go 版本、旧根 API、旧分支名称和不存在的 cluster proto 构建入口。
+- Makefile 提供当前可执行的 test、race、vet、check 和 Godot 验收目标。
 
 ## 非目标
 

@@ -1,94 +1,46 @@
-# How to contribute
+# 参与开发
 
-This document outlines some of the conventions on development workflow, commit
-message formatting, contact points and other resources to make it easier to get
-your contribution accepted.
+## 环境
 
-## Getting started
+- Go 1.25 或仓库 `go.mod` 指定版本。
+- Godot 4（修改 Godot Demo 时需要）。
+- 网络连接，用于首次下载 Go 模块。
 
-- Fork the repository on GitHub.
-- Read the README.md for build instructions.
-- Play with the project, submit bugs, submit patches!
+## 开发约定
 
-## Building Nano
+1. 阅读 `AGENTS.md` 和 `docs/project_loop.md`。
+2. 行为修改先写失败测试，再写最小实现。
+3. 导出的类型、常量、变量、函数和方法必须有中文职责注释。
+4. 并发、生命周期、AOI、战斗和事件分发应解释“为什么这样设计”。
+5. 主路径保持为 `nano → game → world → godot → transport`。
+6. `app/runtime` 和独立服务是可选模块，不应重新占据最小入口。
 
-Developing Nano requires:
+## 质量检查
 
-* [Go 1.12](http://golang.org/doc/code.html)
-* An internet connection to download the dependencies
-
-Simply run `make` to build the program.
-
-```sh
-make
+```bash
+make check
 ```
 
-### Running tests
+等价命令：
 
-This project contains unit tests and integration tests with coverage collection.
-See [tests/README.md](./tests/README.md) for how to execute and add tests.
-
-### Updating dependencies
-
-Failpoint manages dependencies using [Go module](https://github.com/golang/go/wiki/Modules).
-To add or update a dependency, either
-
-* Use the `go mod edit` command to change the dependency, or
-* Edit `go.mod` and then run `make update` to update the checksum.
-
-## Contribution flow
-
-This is a rough outline of what a contributor's workflow looks like:
-
-- Create a topic branch from where you want to base your work. This is usually `master`.
-- Make commits of logical units and add test case if the change fixes a bug or adds new functionality.
-- Run tests and make sure all the tests are passed.
-- Make sure your commit messages are in the proper format (see below).
-- Push your changes to a topic branch in your fork of the repository.
-- Submit a pull request.
-- Your PR must receive LGTMs from two maintainers.
-
-Thanks for your contributions!
-
-### Code style
-
-The coding style suggested by the Golang community is used in `failpoint`.
-See the [style doc](https://github.com/golang/go/wiki/CodeReviewComments) for details.
-
-Please follow this style to makeg `failpoint` easy to review, maintain and develop.
-
-### Format of the Commit Message
-
-We follow a rough convention for commit messages that is designed to answer two
-questions: what changed and why. The subject line should feature the what and
-the body of the commit should describe the why.
-
-```
-restore: add comment for variable declaration
-
-Improve documentation.
+```bash
+go test ./...
+go test -race ./...
+go vet ./...
 ```
 
-The format can be described more formally as follows:
+修改 Godot Demo 时还需运行：
 
-```
-<subsystem>: <what changed>
-<BLANK LINE>
-<why this change was made>
-<BLANK LINE>
-<footer>(optional)
+```bash
+gdlint examples/demo/godot/main.gd
+godot --headless --path examples/demo/godot -- --test-drop-reconcile
+godot --headless --path examples/demo/godot --quit-after 5
 ```
 
-The first line is the subject and should be no longer than 70 characters, the
-second line is always blank, and other lines should be wrapped at 80 characters.
-This allows the message to be easier to read on GitHub as well as in various
-git tools.
+## 提交
 
-If the change affects more than one subsystem, you can use comma to separate them like `code,examples:`.
-
-If the change affects many subsystems, you can use ```*``` instead, like ```*:```.
-
-For the why part, if no specific reason for the change,
-you can use one of some generic reasons like "Improve documentation.",
-"Improve performance.", "Improve robustness.", "Improve test coverage."
+- 从当前 `main` 创建主题分支，或按维护者明确要求直接工作。
+- 每个提交只包含一个完整能力或一次明确整理。
+- 提交标题使用 `<模块>: <变化>`，例如 `world: 修复跨场景冷却迁移`。
+- 提交前确认工作区没有意外生成物、调试日志或缓存文件。
 
