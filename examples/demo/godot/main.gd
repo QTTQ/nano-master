@@ -15,12 +15,16 @@ var nearest_drop_id := ""
 var active_target_id := ""
 var reconnect_after := 0.0
 var exit_when_player_visible := false
+var test_drop_reconcile := false
 
 @onready var player: ColorRect = $Player
 @onready var status: Label = $Status
 
 func _ready() -> void:
 	apply_command_line()
+	if test_drop_reconcile:
+		call_deferred("run_drop_reconcile_test")
+		return
 	connect_server()
 
 func apply_command_line() -> void:
@@ -29,6 +33,8 @@ func apply_command_line() -> void:
 			player_id = argument.trim_prefix("--player-id=")
 		elif argument == "--exit-when-player-visible":
 			exit_when_player_visible = true
+		elif argument == "--test-drop-reconcile":
+			test_drop_reconcile = true
 
 func connect_server() -> void:
 	socket = WebSocketPeer.new()
@@ -39,6 +45,8 @@ func connect_server() -> void:
 	reconnect_after = 1.0
 
 func _process(delta: float) -> void:
+	if test_drop_reconcile:
+		return
 	socket.poll()
 	read_messages()
 	if socket.get_ready_state() == WebSocketPeer.STATE_CLOSED:
@@ -172,26 +180,37 @@ func update_actors(states: Array) -> void:
 			actors.erase(actor_id)
 
 func update_drops(states: Array) -> void:
+	var visible := {}
 	nearest_drop_id = ""
+	var nearest_distance := INF
 	for state in states:
 		if not state is Dictionary:
 			continue
 		var drop_id := str(state.get("id", ""))
-		if drop_id == "" or drops.has(drop_id):
-			if drop_id != "": nearest_drop_id = drop_id
+		if drop_id == "":
 			continue
-		nearest_drop_id = drop_id
-		var node := ColorRect.new()
-		node.size = Vector2(14, 14)
-		node.color = Color(1, 0.85, 0.15)
+		visible[drop_id] = true
+		if not drops.has(drop_id):
+			var node := ColorRect.new()
+			node.size = Vector2(14, 14)
+			node.color = Color(1, 0.85, 0.15)
+			add_child(node)
+			drops[drop_id] = node
+			status.text = "Dropped: %s" % state.get("itemId", "item")
 		var position_data: Dictionary = state.get("position", {})
-		node.position = Vector2(
+		var grid_position := Vector2(
 			float(position_data.get("x", 0)),
 			float(position_data.get("y", 0)),
-		) * CELL_SIZE + Vector2(465, 255)
-		add_child(node)
-		drops[drop_id] = node
-		status.text = "Dropped: %s" % state.get("itemId", "item")
+		)
+		drops[drop_id].position = grid_position * CELL_SIZE + Vector2(465, 255)
+		var distance := predicted.distance_squared_to(grid_position)
+		if distance < nearest_distance:
+			nearest_distance = distance
+			nearest_drop_id = drop_id
+	for drop_id in drops.keys():
+		if not visible.has(drop_id):
+			drops[drop_id].queue_free()
+			drops.erase(drop_id)
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_G:
@@ -209,9 +228,36 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		and event.keycode == KEY_E
 		and nearest_drop_id != ""
 	):
-		sequence += 1
+		request_pickup()
+
+func request_pickup(send_request := true) -> void:
+	if nearest_drop_id == "":
+		return
+	sequence += 1
+	if send_request:
 		send_envelope("pickup", {"playerId": player_id, "sequence": sequence, "dropId": nearest_drop_id})
-		if drops.has(nearest_drop_id):
-			drops[nearest_drop_id].queue_free()
-			drops.erase(nearest_drop_id)
-		nearest_drop_id = ""
+
+func run_drop_reconcile_test() -> void:
+	update_drops([
+		{"id": "drop-a", "itemId": "coin", "position": {"x": 1, "y": 1}},
+		{"id": "drop-b", "itemId": "gem", "position": {"x": 2, "y": 2}},
+	])
+	update_drops([
+		{"id": "drop-b", "itemId": "gem", "position": {"x": 4, "y": 3}},
+	])
+	if drops.has("drop-a"):
+		push_error("missing authoritative drop remained visible")
+		get_tree().quit(1)
+		return
+	var expected_position := Vector2(4, 3) * CELL_SIZE + Vector2(465, 255)
+	if not drops.has("drop-b") or drops["drop-b"].position != expected_position:
+		push_error("authoritative drop position was not updated")
+		get_tree().quit(1)
+		return
+	request_pickup(false)
+	if not drops.has("drop-b"):
+		push_error("pickup removed drop before server confirmation")
+		get_tree().quit(1)
+		return
+	print("DROP_RECONCILE_OK")
+	get_tree().quit()

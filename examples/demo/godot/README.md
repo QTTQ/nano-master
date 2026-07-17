@@ -8,6 +8,7 @@
 - 权威快照确认
 - 未确认输入重放纠偏
 - 渲染位置插值
+- 权威掉落集合纠偏，拾取成功前不乐观删除节点
 
 启动服务端：
 
@@ -36,6 +37,6 @@ godot --path examples/demo/godot -- --player-id=hero-b
 
 ```bash
 gdlint examples/demo/godot/main.gd
-godot --headless --path examples/demo/godot --editor --quit
+godot --headless --path examples/demo/godot -- --test-drop-reconcile
 godot --headless --path examples/demo/godot --quit-after 5
 ```

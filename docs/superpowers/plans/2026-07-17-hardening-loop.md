@@ -48,9 +48,9 @@
 
 **Files:** `examples/demo/godot/main.gd`、README。
 
-- [ ] 使用真实 Godot 验收复现幽灵掉落。
-- [ ] 以快照集合删除缺失节点，服务端确认前不乐观删除。
-- [ ] 运行 gdlint 和 Godot 4 验收并提交。
+- [x] 使用真实 Godot 验收复现幽灵掉落。
+- [x] 以快照集合删除缺失节点，服务端确认前不乐观删除。
+- [x] 运行 gdlint 和 Godot 4 验收并提交。
 
 ### Task 6: M18 严格内容包
 
