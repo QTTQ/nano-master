@@ -373,12 +373,12 @@ func (s *Service) ensureLoadedLocked(playerID string) error {
 	if s.loaded[playerID] {
 		return nil
 	}
-	s.loaded[playerID] = true
-	s.profiles[playerID] = Profile{
-		Learned: map[string]Entry{},
-		Hotbar:  map[int]string{},
-	}
 	if s.repo == nil {
+		s.profiles[playerID] = Profile{
+			Learned: map[string]Entry{},
+			Hotbar:  map[int]string{},
+		}
+		s.loaded[playerID] = true
 		return nil
 	}
 
@@ -387,6 +387,7 @@ func (s *Service) ensureLoadedLocked(playerID string) error {
 		return err
 	}
 	s.profiles[playerID] = cloneProfile(profile)
+	s.loaded[playerID] = true
 	return nil
 }
 

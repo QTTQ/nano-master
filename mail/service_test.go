@@ -1,12 +1,36 @@
 package mail_test
 
 import (
+	"errors"
 	"testing"
 	"time"
 
 	"github.com/QTTQ/nano-master/inventory"
 	"github.com/QTTQ/nano-master/mail"
 )
+
+type flakyMailRepository struct{ calls int }
+
+func (r *flakyMailRepository) Inbox(string) ([]mail.Message, error) {
+	r.calls++
+	if r.calls == 1 {
+		return nil, errors.New("temporary load failure")
+	}
+	return []mail.Message{{ID: "mail-1", Subject: "restored"}}, nil
+}
+
+func (*flakyMailRepository) SaveInbox(string, []mail.Message) error { return nil }
+
+func TestServiceRetriesInboxLoadAfterFailure(t *testing.T) {
+	repo := &flakyMailRepository{}
+	svc := mail.NewWithRepository(nil, nil, repo)
+	if inbox := svc.Inbox("hero-retry"); len(inbox) != 0 {
+		t.Fatalf("failed load exposed inbox: %+v", inbox)
+	}
+	if inbox := svc.Inbox("hero-retry"); len(inbox) != 1 || inbox[0].ID != "mail-1" {
+		t.Fatalf("repository load was not retried: %+v", inbox)
+	}
+}
 
 type mailStubRepository struct {
 	inboxes        map[string][]mail.Message

@@ -142,9 +142,9 @@ func (s *Service) ensureLoadedLocked(playerID string) error {
 	if s.loaded[playerID] {
 		return nil
 	}
-	s.loaded[playerID] = true
-	s.values[playerID] = map[string]Value{}
 	if s.repo == nil {
+		s.values[playerID] = map[string]Value{}
+		s.loaded[playerID] = true
 		return nil
 	}
 
@@ -153,6 +153,7 @@ func (s *Service) ensureLoadedLocked(playerID string) error {
 		return err
 	}
 	s.values[playerID] = cloneSnapshot(snapshot)
+	s.loaded[playerID] = true
 	return nil
 }
 

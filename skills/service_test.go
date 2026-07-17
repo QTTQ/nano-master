@@ -1,10 +1,34 @@
 package skills_test
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/QTTQ/nano-master/skills"
 )
+
+type flakySkillRepository struct{ calls int }
+
+func (r *flakySkillRepository) Profile(string) (skills.Profile, error) {
+	r.calls++
+	if r.calls == 1 {
+		return skills.Profile{}, errors.New("temporary load failure")
+	}
+	return skills.Profile{Learned: map[string]skills.Entry{"slash": {SkillID: "slash", Level: 1}}, Hotbar: map[int]string{1: "slash"}}, nil
+}
+
+func (*flakySkillRepository) SaveProfile(string, skills.Profile) error { return nil }
+
+func TestServiceRetriesRepositoryLoadAfterFailure(t *testing.T) {
+	repo := &flakySkillRepository{}
+	svc := skills.NewWithRepository(repo)
+	if snapshot := svc.Snapshot("hero-retry"); len(snapshot.Learned) != 0 {
+		t.Fatalf("failed load exposed profile: %+v", snapshot)
+	}
+	if snapshot := svc.Snapshot("hero-retry"); snapshot.Hotbar[1] != "slash" {
+		t.Fatalf("repository load was not retried: %+v", snapshot)
+	}
+}
 
 func TestServiceLearnEquipUnequipAndSnapshot(t *testing.T) {
 	svc := skills.New()

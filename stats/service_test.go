@@ -1,10 +1,34 @@
 package stats_test
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/QTTQ/nano-master/stats"
 )
+
+type flakyStatsRepository struct{ calls int }
+
+func (r *flakyStatsRepository) Snapshot(string) (map[string]stats.Value, error) {
+	r.calls++
+	if r.calls == 1 {
+		return nil, errors.New("temporary load failure")
+	}
+	return map[string]stats.Value{"hp": {Base: 100, Current: 80}}, nil
+}
+
+func (*flakyStatsRepository) SaveSnapshot(string, map[string]stats.Value) error { return nil }
+
+func TestServiceRetriesRepositoryLoadAfterFailure(t *testing.T) {
+	repo := &flakyStatsRepository{}
+	svc := stats.NewWithRepository(repo)
+	if snapshot := svc.Snapshot("hero-retry"); len(snapshot) != 0 {
+		t.Fatalf("failed load exposed snapshot: %+v", snapshot)
+	}
+	if snapshot := svc.Snapshot("hero-retry"); snapshot["hp"].Current != 80 {
+		t.Fatalf("repository load was not retried: %+v", snapshot)
+	}
+}
 
 func TestServiceSetAdjustAndSnapshot(t *testing.T) {
 	svc := stats.New()

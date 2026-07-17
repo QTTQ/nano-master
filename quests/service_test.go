@@ -1,10 +1,34 @@
 package quests_test
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/QTTQ/nano-master/quests"
 )
+
+type flakyQuestRepository struct{ calls int }
+
+func (r *flakyQuestRepository) Snapshot(string) (map[string]quests.Entry, error) {
+	r.calls++
+	if r.calls == 1 {
+		return nil, errors.New("temporary load failure")
+	}
+	return map[string]quests.Entry{"quest-1": {QuestID: "quest-1", Status: quests.StatusAccepted, Target: 1}}, nil
+}
+
+func (*flakyQuestRepository) SaveSnapshot(string, map[string]quests.Entry) error { return nil }
+
+func TestServiceRetriesRepositoryLoadAfterFailure(t *testing.T) {
+	repo := &flakyQuestRepository{}
+	svc := quests.NewWithRepository(repo)
+	if snapshot := svc.Snapshot("hero-retry"); len(snapshot) != 0 {
+		t.Fatalf("failed load exposed snapshot: %+v", snapshot)
+	}
+	if snapshot := svc.Snapshot("hero-retry"); snapshot["quest-1"].QuestID != "quest-1" {
+		t.Fatalf("repository load was not retried: %+v", snapshot)
+	}
+}
 
 func TestServiceAcceptAdvanceAndSnapshotQuests(t *testing.T) {
 	svc := quests.New()

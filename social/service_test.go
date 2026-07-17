@@ -1,11 +1,38 @@
 package social_test
 
 import (
+	"errors"
 	"testing"
 	"time"
 
 	"github.com/QTTQ/nano-master/social"
 )
+
+type flakySocialRepository struct{ calls int }
+
+func (r *flakySocialRepository) Snapshot() (social.RepositorySnapshot, error) {
+	r.calls++
+	if r.calls == 1 {
+		return social.RepositorySnapshot{}, errors.New("temporary load failure")
+	}
+	return social.RepositorySnapshot{
+		Parties:       []social.Party{{ID: "party-7", LeaderID: "leader", Members: []string{"leader"}}},
+		PartyByPlayer: map[string]string{"leader": "party-7"},
+	}, nil
+}
+
+func (*flakySocialRepository) SaveSnapshot(social.RepositorySnapshot) error { return nil }
+
+func TestServiceRetriesRepositoryLoadAfterFailure(t *testing.T) {
+	repo := &flakySocialRepository{}
+	svc := social.NewWithRepository(repo)
+	if _, ok := svc.Party("party-7"); ok {
+		t.Fatal("failed load exposed party")
+	}
+	if party, ok := svc.Party("party-7"); !ok || party.LeaderID != "leader" {
+		t.Fatalf("repository load was not retried: %+v ok=%v", party, ok)
+	}
+}
 
 type socialStubRepository struct {
 	snapshot social.RepositorySnapshot

@@ -1437,8 +1437,8 @@ func (s *Service) ensureLoadedLocked() error {
 	if s.loaded {
 		return nil
 	}
-	s.loaded = true
 	if s.repo == nil {
+		s.loaded = true
 		return nil
 	}
 
@@ -1475,6 +1475,7 @@ func (s *Service) ensureLoadedLocked() error {
 	s.nextInviteID.Store(maxNumericSuffix(snapshot.PartyInvites, func(invite PartyInvite) string { return invite.ID }, "party-invite-"))
 	s.nextApplicationID.Store(maxNumericSuffix(snapshot.PartyApplications, func(application PartyApplication) string { return application.ID }, "party-application-"))
 	s.nextFriendReqID.Store(maxNumericSuffix(snapshot.FriendRequests, func(request FriendRequest) string { return request.ID }, "friend-request-"))
+	s.loaded = true
 	return nil
 }
 

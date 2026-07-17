@@ -1,11 +1,35 @@
 package buffs_test
 
 import (
+	"errors"
 	"testing"
 	"time"
 
 	"github.com/QTTQ/nano-master/buffs"
 )
+
+type flakyBuffRepository struct{ calls int }
+
+func (r *flakyBuffRepository) Snapshot(string) (map[string]buffs.Entry, error) {
+	r.calls++
+	if r.calls == 1 {
+		return nil, errors.New("temporary load failure")
+	}
+	return map[string]buffs.Entry{"haste": {BuffID: "haste", Stacks: 2}}, nil
+}
+
+func (*flakyBuffRepository) SaveSnapshot(string, map[string]buffs.Entry) error { return nil }
+
+func TestServiceRetriesRepositoryLoadAfterFailure(t *testing.T) {
+	repo := &flakyBuffRepository{}
+	svc := buffs.NewWithRepository(repo)
+	if snapshot := svc.Snapshot("hero-retry"); len(snapshot) != 0 {
+		t.Fatalf("failed load exposed snapshot: %+v", snapshot)
+	}
+	if snapshot := svc.Snapshot("hero-retry"); snapshot["haste"].Stacks != 2 {
+		t.Fatalf("repository load was not retried: %+v", snapshot)
+	}
+}
 
 func TestServiceAddRemoveAndSnapshotBuffs(t *testing.T) {
 	svc := buffs.New()

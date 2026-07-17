@@ -240,9 +240,9 @@ func (s *Service) ensureLoadedLocked(playerID string) error {
 	if s.loaded[playerID] {
 		return nil
 	}
-	s.loaded[playerID] = true
-	s.wallets[playerID] = map[string]int{}
 	if s.repo == nil {
+		s.wallets[playerID] = map[string]int{}
+		s.loaded[playerID] = true
 		return nil
 	}
 
@@ -251,6 +251,7 @@ func (s *Service) ensureLoadedLocked(playerID string) error {
 		return err
 	}
 	s.wallets[playerID] = cloneSnapshot(snapshot)
+	s.loaded[playerID] = true
 	return nil
 }
 

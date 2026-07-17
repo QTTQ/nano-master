@@ -504,8 +504,8 @@ func (s *Service) ensureInboxLoadedLocked(playerID string) error {
 	if s.loaded[playerID] {
 		return nil
 	}
-	s.loaded[playerID] = true
 	if s.repo == nil {
+		s.loaded[playerID] = true
 		return nil
 	}
 
@@ -518,6 +518,7 @@ func (s *Service) ensureInboxLoadedLocked(playerID string) error {
 		out = append(out, cloneMessage(msg))
 	}
 	s.inboxes[playerID] = out
+	s.loaded[playerID] = true
 	return nil
 }
 

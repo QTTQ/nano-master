@@ -1,11 +1,35 @@
 package economy_test
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/QTTQ/nano-master/economy"
 	"github.com/QTTQ/nano-master/inventory"
 )
+
+type flakyEconomyRepository struct{ calls int }
+
+func (r *flakyEconomyRepository) Snapshot(string) (map[string]int, error) {
+	r.calls++
+	if r.calls == 1 {
+		return nil, errors.New("temporary load failure")
+	}
+	return map[string]int{"gold": 7}, nil
+}
+
+func (*flakyEconomyRepository) SaveSnapshot(string, map[string]int) error { return nil }
+
+func TestServiceRetriesRepositoryLoadAfterFailure(t *testing.T) {
+	repo := &flakyEconomyRepository{}
+	svc := economy.NewWithRepository(nil, repo)
+	if snapshot := svc.Snapshot("hero-retry"); len(snapshot) != 0 {
+		t.Fatalf("failed load exposed snapshot: %+v", snapshot)
+	}
+	if snapshot := svc.Snapshot("hero-retry"); snapshot["gold"] != 7 {
+		t.Fatalf("repository load was not retried: %+v", snapshot)
+	}
+}
 
 func TestServiceGrantCurrencyApplyRewardAndSnapshot(t *testing.T) {
 	inv := inventory.New()
