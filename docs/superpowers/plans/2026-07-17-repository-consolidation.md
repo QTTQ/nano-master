@@ -65,11 +65,11 @@
 
 ### Task 6: 最终验收
 
-- [ ] `go test ./...`
-- [ ] `go test -race ./...`
-- [ ] `go vet ./...`
-- [ ] `/tmp/nano-tools/staticcheck ./...`
-- [ ] `go mod tidy -diff` 无输出。
-- [ ] 中文 API 注释守卫通过。
-- [ ] `gdlint`、Godot 掉落自测、主场景和双客户端 AOI 验收通过。
-- [ ] 更新 `docs/project_loop.md`，标记 M20–M24 完成。
+- [x] `go test ./...`
+- [x] `go test -race ./...`
+- [x] `go vet ./...`
+- [x] `/tmp/nano-tools/staticcheck ./...`
+- [x] `go mod tidy -diff` 无输出。
+- [x] 中文 API 注释守卫通过。
+- [x] `gdlint`、Godot 掉落自测、主场景和双客户端 AOI 验收通过。
+- [x] 更新 `docs/project_loop.md`，标记 M20–M24 完成。

@@ -206,6 +206,14 @@ godot --headless --path examples/demo/godot --quit-after 5
 - 背包版本仓储和邮件模板原本已在成功后标记加载，保持不变。
 - 全量 test、race、vet、staticcheck、依赖整理和中文 API 注释守卫通过。
 
+## M20–M24 最终验收
+
+- `go test ./...`、`go test -race ./...`、`go vet ./...` 通过。
+- staticcheck 无告警，`go mod tidy -diff` 无输出，中文公开 API 注释守卫通过。
+- `gdlint examples/demo/godot/main.gd` 通过。
+- Godot 4.7 掉落权威纠偏自测输出 `DROP_RECONCILE_OK`，主场景无窗口启动通过。
+- 两个真实 Godot 客户端分别输出 `MULTIPLAYER_READY:hero-a:hero-b` 与 `MULTIPLAYER_READY:hero-b:hero-a`。
+
 ## 非目标
 
 - 多数据中心和超大规模集群治理。
