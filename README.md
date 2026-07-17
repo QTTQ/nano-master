@@ -4,6 +4,13 @@ Nano 是一个以 Godot 为主要客户端、以 Go 执行权威模拟的轻量�
 
 它适合开放地图、动作战斗、怪物掉落、组队和小型副本等 MMO/RPG 玩法，目标规模接近《英勇之地》这一类游戏；不追求大型分布式平台治理。
 
+## 从这里开始
+
+- 第一次运行项目：[10 分钟快速开始](./docs/quick_start.md)
+- 接入自己的 Godot 客户端：[Godot 客户端接入](./docs/godot_client.md)
+- 开发地图、怪物、技能、AI、掉落和副本：[使用 Nano 开发游戏](./docs/game_development.md)
+- 全部文档导航：[Nano 文档](./docs/README.md)
+
 ## 主路径
 
 `nano → game → world → godot → transport`
@@ -65,6 +72,8 @@ scene, err := world.NewSceneFromMapContent(field, 50*time.Millisecond)
 
 ## 最小 Go 接入
 
+下面代码放在已有生命周期 `ctx` 的启动函数中；完整可运行的 `main.go` 见 [10 分钟快速开始](./docs/quick_start.md)。
+
 ```go
 content, err := nano.LoadContent(data)
 if err != nil {
@@ -77,12 +86,13 @@ if err != nil {
 if _, err := engine.EnterPlayer("field", "hero"); err != nil {
 	log.Fatal(err)
 }
-if err := engine.Start(context.Background()); err != nil {
+if err := engine.Start(ctx); err != nil {
 	log.Fatal(err)
 }
+defer engine.Stop()
 ```
 
-`nano.NewGame` 只装配内容、权威世界和 Godot 协议。邮件、经济、拍卖等能力需要时显式导入对应独立包；完整旧服务装配仍可直接使用 `app` 和 `runtime`，但不会进入根包依赖。
+`nano.NewGame` 只装配内容、权威世界和 Godot 协议。邮件、经济、拍卖等能力需要时显式导入对应独立包；完整可选服务装配可以使用 `app` 和 `runtime`，但不会进入根包依赖。
 
 ## 质量检查
 
@@ -90,9 +100,8 @@ if err := engine.Start(context.Background()); err != nil {
 make check
 ```
 
-详细任务状态见 [docs/project_loop.md](./docs/project_loop.md)。
-Godot 接入和内容替换见 [docs/godot_quickstart.md](./docs/godot_quickstart.md)。
-完整开发与维护文档见 [docs/manual/README.md](./docs/manual/README.md)。
+使用 Nano 制作游戏时从 [docs/README.md](./docs/README.md) 开始。
+修改 Nano 框架本身时阅读 [框架开发指南](./docs/framework_development.md) 和 [CONTRIBUTING.md](./CONTRIBUTING.md)。
 
 ## License
 

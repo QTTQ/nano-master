@@ -8,7 +8,7 @@
 
 ## 开发约定
 
-1. 阅读 `AGENTS.md` 和 `docs/project_loop.md`。
+1. 阅读 `AGENTS.md`、[框架开发指南](./docs/framework_development.md) 和 `docs/project_loop.md`。
 2. 行为修改先写失败测试，再写最小实现。
 3. 导出的类型、常量、变量、函数和方法必须有中文职责注释。
 4. 并发、生命周期、AOI、战斗和事件分发应解释“为什么这样设计”。
@@ -43,4 +43,3 @@ godot --headless --path examples/demo/godot --quit-after 5
 - 每个提交只包含一个完整能力或一次明确整理。
 - 提交标题使用 `<模块>: <变化>`，例如 `world: 修复跨场景冷却迁移`。
 - 提交前确认工作区没有意外生成物、调试日志或缓存文件。
-

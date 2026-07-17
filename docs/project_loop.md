@@ -1,5 +1,7 @@
 # Godot 多人游戏引擎主循环
 
+> 本文件是 Nano 维护者的内部里程碑记录，不是游戏开发者使用手册。使用框架请从 [docs/README.md](./README.md) 开始。
+
 本项目定位为：Godot 负责客户端表现，Go 负责服务器权威模拟的轻量多人游戏引擎框架。
 
 固定主路径：
@@ -213,6 +215,14 @@ godot --headless --path examples/demo/godot --quit-after 5
 - `gdlint examples/demo/godot/main.gd` 通过。
 - Godot 4.7 掉落权威纠偏自测输出 `DROP_RECONCILE_OK`，主场景无窗口启动通过。
 - 两个真实 Godot 客户端分别输出 `MULTIPLAYER_READY:hero-a:hero-b` 与 `MULTIPLAYER_READY:hero-b:hero-a`。
+
+### M25 面向游戏开发者的文档重构：完成
+
+- 删除已完成的 `docs/superpowers` 内部计划和含义不清的 `docs/manual` 目录。
+- `docs/README.md` 按“运行 Demo、接 Godot、开发游戏、查 API、加服务、改框架”提供明确入口。
+- 快速开始给出完整启动命令、双客户端运行方式和可复制的最小 Go 项目。
+- Godot 文档覆盖 Envelope、全部客户端命令、快照、预测、纠偏、AOI 删除语义和断线重连。
+- 游戏开发文档覆盖内容包、地图、怪物、AI、战斗、掉落、队伍、副本、Driver 和状态放置原则。
 
 ## 非目标
 

@@ -1,5 +1,7 @@
 # Godot Demo
 
+完整接入说明见 [Godot 客户端接入](../../../docs/godot_client.md)。第一次运行仓库建议先阅读 [10 分钟快速开始](../../../docs/quick_start.md)。
+
 使用 Godot 4 打开本目录。当前客户端已经包含：
 
 - JSON 统一消息封装

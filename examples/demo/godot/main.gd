@@ -59,7 +59,7 @@ func _process(delta: float) -> void:
 			send_envelope("login", {"playerId": player_id})
 			logged_in = true
 			awaiting_login_snapshot = true
-		status.text = "Connected | arrows/WASD move | predicted sequence %d" % sequence
+		status.text = "Connected | arrows move | predicted sequence %d" % sequence
 		if not awaiting_login_snapshot:
 			capture_input()
 			capture_skill()
