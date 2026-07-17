@@ -21,35 +21,37 @@ type ActorSyncRevisions struct {
 // SceneActor 是玩家或实体进入场景后的运行时投影。
 // 它只保存场景内需要高频更新的数据，例如位置和临时战斗状态。
 type SceneActor struct {
-	id      string
-	kind    ActorKind
-	player  *player.Context
-	mu      sync.RWMutex
-	x       int
-	y       int
-	spawnX  int
-	spawnY  int
-	hp      int
-	barrier int
-	shield  int
-	maxHP   int
-	alive   bool
-	revs    ActorSyncRevisions
+	id         string
+	templateID string
+	kind       ActorKind
+	player     *player.Context
+	mu         sync.RWMutex
+	x          int
+	y          int
+	spawnX     int
+	spawnY     int
+	hp         int
+	barrier    int
+	shield     int
+	maxHP      int
+	alive      bool
+	revs       ActorSyncRevisions
 }
 
 type sceneActorConfig struct {
-	id      string
-	kind    ActorKind
-	player  *player.Context
-	x       int
-	y       int
-	spawnX  int
-	spawnY  int
-	maxHP   int
-	hp      int
-	barrier int
-	shield  int
-	alive   bool
+	id         string
+	templateID string
+	kind       ActorKind
+	player     *player.Context
+	x          int
+	y          int
+	spawnX     int
+	spawnY     int
+	maxHP      int
+	hp         int
+	barrier    int
+	shield     int
+	alive      bool
 }
 
 func newSceneActor(cfg sceneActorConfig) *SceneActor {
@@ -70,18 +72,19 @@ func newSceneActor(cfg sceneActorConfig) *SceneActor {
 		alive = false
 	}
 	return &SceneActor{
-		id:      cfg.id,
-		kind:    cfg.kind,
-		player:  cfg.player,
-		x:       cfg.x,
-		y:       cfg.y,
-		spawnX:  cfg.spawnX,
-		spawnY:  cfg.spawnY,
-		hp:      hp,
-		barrier: cfg.barrier,
-		shield:  cfg.shield,
-		maxHP:   maxHP,
-		alive:   alive,
+		id:         cfg.id,
+		templateID: cfg.templateID,
+		kind:       cfg.kind,
+		player:     cfg.player,
+		x:          cfg.x,
+		y:          cfg.y,
+		spawnX:     cfg.spawnX,
+		spawnY:     cfg.spawnY,
+		hp:         hp,
+		barrier:    cfg.barrier,
+		shield:     cfg.shield,
+		maxHP:      maxHP,
+		alive:      alive,
 	}
 }
 
@@ -99,6 +102,9 @@ func newSceneActorFromEntity(entity Entity) *SceneActor {
 	}
 	if durable, ok := entity.(DurableEntity); ok {
 		cfg.maxHP = durable.MaxHealth()
+	}
+	if templated, ok := entity.(TemplatedEntity); ok {
+		cfg.templateID = templated.TemplateID()
 	}
 	return newSceneActor(cfg)
 }
@@ -138,6 +144,12 @@ func newTransferredPlayerSceneActor(ctx *player.Context, from *SceneActor) *Scen
 // ID 返回 Actor 的稳定 ID。
 func (a *SceneActor) ID() string {
 	return a.id
+}
+
+// TemplateID 返回 Actor 对应的稳定内容模板 ID。
+// 玩家等非模板实体返回空字符串。
+func (a *SceneActor) TemplateID() string {
+	return a.templateID
 }
 
 // Kind 返回 Actor 的逻辑类别。

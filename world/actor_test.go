@@ -5,9 +5,30 @@ import (
 	"testing"
 	"time"
 
+	"github.com/QTTQ/nano-master/game"
 	"github.com/QTTQ/nano-master/player"
 	"github.com/QTTQ/nano-master/world"
 )
+
+func TestNewMonsterFromContentUsesConfiguredStatsAndPosition(t *testing.T) {
+	monster, err := world.NewMonsterFromContent(game.Monster{ID: "slime", MaxHP: 20, SpawnX: 3, SpawnY: 4})
+	if err != nil {
+		t.Fatalf("new monster from content: %v", err)
+	}
+	if monster.ID() != "slime" || monster.MaxHealth() != 20 {
+		t.Fatalf("unexpected monster: %#v", monster)
+	}
+}
+
+func TestNewAttackCommandFromContentUsesSkillDamage(t *testing.T) {
+	command, err := world.NewAttackCommandFromContent("target", game.Skill{ID: "slash", Damage: 12})
+	if err != nil {
+		t.Fatalf("new attack command: %v", err)
+	}
+	if command.SkillID != "slash" || command.Damage != 12 {
+		t.Fatalf("unexpected command: %#v", command)
+	}
+}
 
 func TestSceneTracksActorsNotRawPlayers(t *testing.T) {
 	scene := world.NewScene("scene-actors", 20*time.Millisecond)
@@ -40,12 +61,14 @@ func TestSceneProcessesMoveCommandsOnTick(t *testing.T) {
 	}
 
 	actor := scene.EnterPlayer(playerCtx)
-	scene.EnqueueCommand(actor.PlayerID(), world.MoveCommand{DX: 3, DY: -2})
+	if err := scene.EnqueueCommand(actor.PlayerID(), world.MoveCommand{DX: 1}); err != nil {
+		t.Fatal(err)
+	}
 	time.Sleep(40 * time.Millisecond)
 
 	x, y := actor.Position()
-	if x != 3 || y != -2 {
-		t.Fatalf("expected actor position to update to (3,-2), got (%d,%d)", x, y)
+	if x != 1 || y != 0 {
+		t.Fatalf("expected actor position to update to (1,0), got (%d,%d)", x, y)
 	}
 }
 

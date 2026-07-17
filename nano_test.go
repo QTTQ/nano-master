@@ -5,167 +5,69 @@ import (
 	"testing"
 	"time"
 
-	"github.com/QTTQ/nano-master"
-	"github.com/QTTQ/nano-master/gm"
-	"github.com/QTTQ/nano-master/runtime"
+	nano "github.com/QTTQ/nano-master"
 )
 
-func TestNewCreatesStartableApp(t *testing.T) {
-	a := nano.New(nano.Config{})
-	if err := a.Start(context.Background()); err != nil {
-		t.Fatalf("start app: %v", err)
-	}
-	if err := a.Stop(context.Background()); err != nil {
-		t.Fatalf("stop app: %v", err)
-	}
-}
-
-func TestRootBuildersComposeWorldGraph(t *testing.T) {
-	world := nano.NewWorld()
-	zone := nano.NewZone("zone-1")
-	scene := nano.NewScene("scene-1", 10*time.Millisecond)
-
-	zone.AddScene(scene)
-	world.AddZone(zone)
-
-	if world.Zone("zone-1") == nil {
-		t.Fatalf("expected zone to be discoverable from world")
-	}
-	if world.Scene("zone-1", "scene-1") == nil {
-		t.Fatalf("expected scene to be discoverable from world")
-	}
-}
-
-func TestRootPackageExportsWorldRiskAliases(t *testing.T) {
-	var snapshot nano.StateSyncWorldRiskSnapshot
-	snapshot = nano.New(nano.Config{}).ExportStateSyncWorldRiskPreset("default")
-	if snapshot.Preset != nano.StateSyncHealthSnapshotPresetDefault {
-		t.Fatalf("expected root package to expose normalized world risk preset alias, got %+v", snapshot)
-	}
-
-	comparison := nano.New(nano.Config{}).CompareStateSyncWorldRisk(nano.StateSyncHealthSnapshot{}, nano.StateSyncHealthSnapshot{})
-	if comparison.Conclusion != nano.StateSyncWorldRiskConclusionUnchanged {
-		t.Fatalf("expected root package to expose world risk comparison alias, got %+v", comparison)
-	}
-}
-
-func TestRootPackageExportsCombatStageAliases(t *testing.T) {
-	var policy nano.CombatStateRecoveryPolicy
-	if policy.RestoreControls || policy.ClearActiveSkillCastOnRecover {
-		t.Fatalf("expected zero-value combat recovery policy alias to stay zero-value, got %+v", policy)
-	}
-
-	app := nano.New(nano.Config{})
-	view := app.CombatStageView("nano-missing-player")
-	if view.PlayerID != "nano-missing-player" || view.Stage != nano.CombatStageIdle {
-		t.Fatalf("expected root app to expose combat stage view helper, got %+v", view)
-	}
-
-	sceneViews := app.SceneCombatStageViews("nano-missing-zone", "nano-missing-scene")
-	if sceneViews != nil {
-		t.Fatalf("expected empty root scene combat stage views to be nil, got %+v", sceneViews)
-	}
-
-	snapshot := app.BuildCombatStateSnapshot("nano-missing-player")
-	if snapshot.Stage != nano.CombatStageIdle || snapshot.LastTransition != nil {
-		t.Fatalf("expected root app to expose combat snapshot helper, got %+v", snapshot)
-	}
-	if transition := app.LastCombatStateTransition("nano-missing-player"); transition != nil {
-		t.Fatalf("expected root app to expose nil last combat transition for missing player, got %+v", transition)
-	}
-}
-
-func TestRootPackageExposesCombatDebugGMHelpers(t *testing.T) {
-	if nano.CombatDebugGMCommandPlayerState != runtime.CombatDebugGMCommandPlayerState {
-		t.Fatalf("expected root package to expose combat player-state gm command alias")
-	}
-	if nano.CombatDebugGMCommandSceneSummary != runtime.CombatDebugGMCommandSceneSummary {
-		t.Fatalf("expected root package to expose combat scene-summary gm command alias")
-	}
-
-	app := nano.New(nano.Config{})
-	if err := app.RegisterCombatDebugGMCommands(); err != nil {
-		t.Fatalf("register combat debug gm commands from root app: %v", err)
-	}
-	result, err := app.GM().Execute(context.Background(), gm.Request{
-		Name: nano.CombatDebugGMCommandPlayerState,
-		Args: map[string]string{"playerId": "nano-missing-player"},
-	})
+func TestRootPackageExposesMinimalGamePath(t *testing.T) {
+	content, err := nano.LoadContent([]byte(`{"maps":[{"id":"field","width":8,"height":8,"spawn":{"x":1,"y":1}}]}`))
 	if err != nil {
-		t.Fatalf("execute combat debug gm command from root app: %v", err)
+		t.Fatal(err)
 	}
-	snapshot, ok := result.Payload.(nano.CombatStateSnapshot)
-	if !ok {
-		t.Fatalf("expected root gm command to expose combat snapshot payload, got %#v", result.Payload)
-	}
-	if snapshot.Stage != nano.CombatStageIdle || snapshot.LastTransition != nil {
-		t.Fatalf("expected missing player combat snapshot payload to stay idle/empty, got %+v", snapshot)
-	}
-}
-
-func TestRootPackageExportsClosedResultRecoveryAliases(t *testing.T) {
-	var tradeRepo nano.TradeArchiveRepository
-	var closedRepo nano.ClosedAuctionListingRepository
-
-	if tradeRepo != nil || closedRepo != nil {
-		t.Fatalf("expected zero-value root repository aliases to be nil")
-	}
-	if nano.CompensationTaskKindTradeArchiveSave != runtime.CompensationTaskKindTradeArchiveSave {
-		t.Fatalf("expected root package to expose trade archive compensation kind alias")
-	}
-	if nano.CompensationTaskKindClosedAuctionListingSave != runtime.CompensationTaskKindClosedAuctionListingSave {
-		t.Fatalf("expected root package to expose closed auction compensation kind alias")
-	}
-	if nano.CompensationTargetKindTradeArchive != runtime.CompensationTargetKindTradeArchive {
-		t.Fatalf("expected root package to expose trade archive compensation target alias")
-	}
-	if nano.CompensationTargetKindClosedAuctionListing != runtime.CompensationTargetKindClosedAuctionListing {
-		t.Fatalf("expected root package to expose closed auction compensation target alias")
-	}
-}
-
-func TestRootPackageExportsReviveDestinationAliases(t *testing.T) {
-	if nano.ReviveDestinationKindGraveyard != runtime.ReviveDestinationKindGraveyard {
-		t.Fatalf("expected root package to expose graveyard revive destination kind alias")
-	}
-	if nano.ReviveDestinationKindSafeZone != runtime.ReviveDestinationKindSafeZone {
-		t.Fatalf("expected root package to expose safe zone revive destination kind alias")
-	}
-
-	destination := nano.ReviveDestination{
-		Kind:    nano.ReviveDestinationKindSafeZone,
-		ZoneID:  "zone",
-		SceneID: "scene",
-		X:       2,
-		Y:       6,
-	}
-	if destination.Kind != runtime.ReviveDestinationKindSafeZone {
-		t.Fatalf("expected root revive destination alias to map to runtime kind, got %+v", destination)
-	}
-}
-
-func TestRootPackageExposesClosedResultQueryAPI(t *testing.T) {
-	app := nano.New(nano.Config{})
-
-	tradeRecords, err := app.QueryTradeArchives(nano.TradeArchiveQuery{PlayerID: "hero-nano"})
+	engine, err := nano.NewGame(content, time.Millisecond)
 	if err != nil {
-		t.Fatalf("query trade archives from root app: %v", err)
+		t.Fatal(err)
 	}
-	if tradeRecords.Total != 0 || tradeRecords.Offset != 0 || tradeRecords.Limit != 0 || tradeRecords.HasPrevious || tradeRecords.HasNext {
-		t.Fatalf("expected empty runtime to return zero-value trade archive query result, got %+v", tradeRecords)
+	scene := engine.Scene("field")
+	if scene == nil || engine.World().Scene("game", "field") != scene {
+		t.Fatal("content map was not assembled into the game world")
 	}
-	if tradeRecords.Items != nil {
-		t.Fatalf("expected empty runtime to return nil trade archive items, got %+v", tradeRecords.Items)
+	if _, err := engine.EnterPlayer("field", "hero"); err != nil {
+		t.Fatal(err)
 	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := engine.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := engine.ApplyInput("field", nano.InputCommand{PlayerID: "hero", Sequence: 1, MoveX: 1}); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(100 * time.Millisecond)
+	for scene.AcknowledgedSequence("hero") < 1 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	snapshot, err := engine.Snapshot("field", "hero")
+	if err != nil || snapshot.Player.X != 2 || snapshot.AcknowledgedSequence != 1 {
+		t.Fatalf("snapshot=%#v err=%v", snapshot, err)
+	}
+}
 
-	closedListings, err := app.QueryClosedAuctionListings(nano.ClosedAuctionListingQuery{SellerID: "seller-nano"})
+func TestLoadContentFromRoot(t *testing.T) {
+	content, err := nano.LoadContent([]byte(`{"maps":[{"id":"field","width":8,"height":8,"spawn":{"x":1,"y":1}}]}`))
+	if err != nil || len(content.Maps) != 1 {
+		t.Fatalf("content=%#v err=%v", content, err)
+	}
+}
+
+func TestGameEngineOwnsImmutableContentCopy(t *testing.T) {
+	content := nano.Content{
+		Maps:   []nano.Map{{ID: "field", Width: 8, Height: 8, Blocked: []nano.Point{{X: 2, Y: 2}}, Spawn: nano.Point{X: 1, Y: 1}}},
+		Skills: []nano.Skill{{ID: "slash", Damage: 3}},
+	}
+	engine, err := nano.NewGame(content, time.Millisecond)
 	if err != nil {
-		t.Fatalf("query closed auction listings from root app: %v", err)
+		t.Fatal(err)
 	}
-	if closedListings.Total != 0 || closedListings.Offset != 0 || closedListings.Limit != 0 || closedListings.HasPrevious || closedListings.HasNext {
-		t.Fatalf("expected empty runtime to return zero-value closed listing query result, got %+v", closedListings)
+	content.Maps[0].Blocked[0].X = 7
+	content.Skills[0].Damage = 99
+	first := engine.Content()
+	if first.Maps[0].Blocked[0].X != 2 || first.Skills[0].Damage != 3 {
+		t.Fatalf("engine content was mutated through constructor input: %#v", first)
 	}
-	if closedListings.Items != nil {
-		t.Fatalf("expected empty runtime to return nil closed listing items, got %+v", closedListings.Items)
+	first.Maps[0].Blocked[0].X = 6
+	first.Skills[0].Damage = 88
+	second := engine.Content()
+	if second.Maps[0].Blocked[0].X != 2 || second.Skills[0].Damage != 3 {
+		t.Fatalf("engine content was mutated through Content result: %#v", second)
 	}
 }

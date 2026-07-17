@@ -168,8 +168,11 @@ func (ActorShieldedEvent) EventType() string {
 
 // ActorDiedEvent 表示目标在场景中死亡。
 type ActorDiedEvent struct {
-	ActorID string    `json:"actorId"`
-	Kind    ActorKind `json:"kind"`
+	ActorID    string    `json:"actorId"`
+	TemplateID string    `json:"templateId,omitempty"`
+	Kind       ActorKind `json:"kind"`
+	X          int       `json:"x"`
+	Y          int       `json:"y"`
 }
 
 // EventType 返回事件类型。

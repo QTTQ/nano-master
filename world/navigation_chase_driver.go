@@ -88,7 +88,7 @@ func (d *NavigationChaseDriver) Tick(scene *Scene) {
 		if !ok {
 			continue
 		}
-		scene.EnqueueCommand(chaser.ID(), MoveCommand{DX: dx, DY: dy})
+		_ = scene.EnqueueCommand(chaser.ID(), MoveCommand{DX: dx, DY: dy})
 	}
 	d.cleanupDisengaging(activeOwners)
 }
@@ -233,7 +233,7 @@ func (d *NavigationChaseDriver) tickDisengaging(scene *Scene, chaser *SceneActor
 		delete(d.disengaging, chaser.ID())
 		return
 	}
-	scene.EnqueueCommand(chaser.ID(), MoveCommand{DX: dx, DY: dy})
+	_ = scene.EnqueueCommand(chaser.ID(), MoveCommand{DX: dx, DY: dy})
 }
 
 func (d *NavigationChaseDriver) isDisengaging(actorID string) bool {

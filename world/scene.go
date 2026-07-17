@@ -8,15 +8,28 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/QTTQ/nano-master/game"
 	"github.com/QTTQ/nano-master/player"
 	"github.com/QTTQ/nano-master/world/navigation"
 	"github.com/QTTQ/nano-master/world/swarm"
 )
 
+// ErrCommandSequenceNotIncreasing 表示玩家命令序号重复、倒序或为零。
+// 权威场景只接受严格递增序号，避免网络重试把同一动作结算多次。
+var ErrCommandSequenceNotIncreasing = errors.New("command sequence must be strictly increasing")
+
+// ErrCommandQueueFull 表示场景当前无法继续接收玩家命令。
+// 调用方应等待后续快照再重试，而不是阻塞网络读取协程。
+var ErrCommandQueueFull = errors.New("scene command queue is full")
+
 // Driver 表示场景 Tick 驱动器。
 // 可以用来挂接 AI、刷怪、环境效果等周期逻辑。
 type Driver interface {
 	Tick(*Scene)
+}
+
+type driverInitializer interface {
+	initializeDriver(*Scene)
 }
 
 // Scene 表示 MMO 中的一个独立仿真单元。
@@ -36,6 +49,7 @@ type Scene struct {
 	swarms              map[string]*swarm.Group
 	swarmRevisions      map[string]SwarmSyncRevisions
 	threatTables        map[string]map[string]int
+	actorSkills         map[string]*actorSkillState
 	drivers             []Driver
 	navigationGrid      *navigation.GridMap
 	playerSpawnPoints   []navigation.Coord
@@ -50,8 +64,12 @@ type Scene struct {
 	// commandsMu 把命令入队、批量消费和按 Actor 清理串成同一条临界区，
 	// 避免副本重置这类恢复路径在清理旧命令时与并发入队/出队交错，留下“重置后还能多走一步”的残留动作。
 	commandsMu sync.Mutex
-	events     chan SceneEvent
-	stopOnce   sync.Once
+	// acceptedSequences 在入队时推进，阻止尚未到 Tick 的同序号命令再次进入队列。
+	acceptedSequences map[string]uint64
+	// acknowledgedSequences 只在 Tick 消费命令后推进，客户端不能把“已入队”误认为“已结算”。
+	acknowledgedSequences map[string]uint64
+	events                chan SceneEvent
+	stopOnce              sync.Once
 	// eventDispatchMu 把对外事件投递和关闭事件流串成同一条临界区，
 	// 避免慢消费者保护逻辑和停服关闭 channel 并发交错导致乱序或 panic。
 	eventDispatchMu sync.Mutex
@@ -122,28 +140,33 @@ type ShieldCommand struct {
 
 // actorCommand 是场景内部消费的命令包装。
 type actorCommand struct {
-	actorID string
-	move    *MoveCommand
-	attack  *AttackCommand
-	heal    *HealCommand
-	shield  *ShieldCommand
-	revive  *ReviveCommand
+	actorID  string
+	sequence uint64
+	move     *MoveCommand
+	attack   *AttackCommand
+	heal     *HealCommand
+	shield   *ShieldCommand
+	skill    *SkillCommand
+	revive   *ReviveCommand
 }
 
 // NewScene 创建一个场景。
 func NewScene(id string, interval time.Duration) *Scene {
 	return &Scene{
-		id:                  id,
-		interval:            interval,
-		actors:              map[string]*SceneActor{},
-		swarms:              map[string]*swarm.Group{},
-		swarmRevisions:      map[string]SwarmSyncRevisions{},
-		threatTables:        map[string]map[string]int{},
-		combat:              NewDefaultCombatResolver(nil),
-		commands:            make(chan actorCommand, 128),
-		events:              make(chan SceneEvent, 128),
-		eventWindowSize:     64,
-		playerCombatEnabled: true,
+		id:                    id,
+		interval:              interval,
+		actors:                map[string]*SceneActor{},
+		swarms:                map[string]*swarm.Group{},
+		swarmRevisions:        map[string]SwarmSyncRevisions{},
+		threatTables:          map[string]map[string]int{},
+		actorSkills:           map[string]*actorSkillState{},
+		combat:                NewDefaultCombatResolver(nil),
+		commands:              make(chan actorCommand, 128),
+		acceptedSequences:     map[string]uint64{},
+		acknowledgedSequences: map[string]uint64{},
+		events:                make(chan SceneEvent, 128),
+		eventWindowSize:       64,
+		playerCombatEnabled:   true,
 	}
 }
 
@@ -155,6 +178,9 @@ func (s *Scene) ID() string {
 // Start 启动场景 Tick 循环。
 // 同一个场景实例只允许启动一次，避免重复创建多个定时器导致逻辑重放。
 func (s *Scene) Start(ctx context.Context) error {
+	if s.interval <= 0 {
+		return errors.New("scene interval must be positive")
+	}
 	s.mu.Lock()
 	if s.started {
 		s.mu.Unlock()
@@ -193,6 +219,9 @@ func (s *Scene) Start(ctx context.Context) error {
 func (s *Scene) AddDriver(driver Driver) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if initializer, ok := driver.(driverInitializer); ok {
+		initializer.initializeDriver(s)
+	}
 	s.drivers = append(s.drivers, driver)
 }
 
@@ -392,6 +421,7 @@ func (s *Scene) LeaveActor(actorID string) *SceneActor {
 	if actor != nil {
 		x, y := actor.Position()
 		delete(s.actors, actorID)
+		delete(s.actorSkills, actorID)
 		s.clearThreatLocked(actorID)
 		s.emitEventLocked(ActorLeftEvent{
 			ActorID: actor.ID(),
@@ -599,43 +629,92 @@ func (s *Scene) TickInterval() time.Duration {
 }
 
 // EnqueueCommand 把移动命令压入场景队列，等待下一个 Tick 消费。
-func (s *Scene) EnqueueCommand(actorID string, move MoveCommand) {
+func (s *Scene) EnqueueCommand(actorID string, move MoveCommand) error {
 	moveCopy := move
-	s.commandsMu.Lock()
-	defer s.commandsMu.Unlock()
-	s.commands <- actorCommand{actorID: actorID, move: &moveCopy}
+	return s.enqueue(actorCommand{actorID: actorID, move: &moveCopy})
+}
+
+// EnqueueSequencedMove 把一条带客户端序号的移动命令压入权威 Tick。
+// 序号只表示命令顺序；是否真的移动仍由碰撞、导航和 Actor 状态裁定。
+func (s *Scene) EnqueueSequencedMove(actorID string, sequence uint64, move MoveCommand) error {
+	moveCopy := move
+	return s.enqueueSequenced(actorID, sequence, actorCommand{actorID: actorID, move: &moveCopy})
 }
 
 // EnqueueAttack 把攻击命令压入场景队列。
-func (s *Scene) EnqueueAttack(actorID string, attack AttackCommand) {
+func (s *Scene) EnqueueAttack(actorID string, attack AttackCommand) error {
 	attackCopy := attack
+	return s.enqueue(actorCommand{actorID: actorID, attack: &attackCopy})
+}
+
+// EnqueueSequencedAttack 把一条带客户端序号的攻击命令压入权威 Tick。
+func (s *Scene) EnqueueSequencedAttack(actorID string, sequence uint64, attack AttackCommand) error {
+	attackCopy := attack
+	return s.enqueueSequenced(actorID, sequence, actorCommand{actorID: actorID, attack: &attackCopy})
+}
+
+// EnqueueSkill 把服务端内部技能意图加入场景 Tick。
+func (s *Scene) EnqueueSkill(actorID, targetID string, skill game.Skill) error {
+	command := SkillCommand{TargetID: targetID, Skill: skill}
+	return s.enqueue(actorCommand{actorID: actorID, skill: &command})
+}
+
+// EnqueueSequencedSkill 把 Godot 玩家技能意图加入场景 Tick，并参与权威序号确认。
+func (s *Scene) EnqueueSequencedSkill(actorID string, sequence uint64, targetID string, skill game.Skill) error {
+	command := SkillCommand{TargetID: targetID, Skill: skill}
+	return s.enqueueSequenced(actorID, sequence, actorCommand{actorID: actorID, skill: &command})
+}
+
+func (s *Scene) enqueueSequenced(actorID string, sequence uint64, command actorCommand) error {
 	s.commandsMu.Lock()
 	defer s.commandsMu.Unlock()
-	s.commands <- actorCommand{actorID: actorID, attack: &attackCopy}
+	if sequence == 0 || sequence <= s.acceptedSequences[actorID] {
+		return ErrCommandSequenceNotIncreasing
+	}
+	command.sequence = sequence
+	select {
+	case s.commands <- command:
+		s.acceptedSequences[actorID] = sequence
+		return nil
+	default:
+		return ErrCommandQueueFull
+	}
+}
+
+func (s *Scene) enqueue(command actorCommand) error {
+	s.commandsMu.Lock()
+	defer s.commandsMu.Unlock()
+	select {
+	case s.commands <- command:
+		return nil
+	default:
+		return ErrCommandQueueFull
+	}
+}
+
+// AcknowledgedSequence 返回某个 Actor 已由 Tick 完成裁定的最大命令序号。
+func (s *Scene) AcknowledgedSequence(actorID string) uint64 {
+	s.commandsMu.Lock()
+	defer s.commandsMu.Unlock()
+	return s.acknowledgedSequences[actorID]
 }
 
 // EnqueueHeal 把治疗命令压入场景队列。
-func (s *Scene) EnqueueHeal(actorID string, heal HealCommand) {
+func (s *Scene) EnqueueHeal(actorID string, heal HealCommand) error {
 	healCopy := heal
-	s.commandsMu.Lock()
-	defer s.commandsMu.Unlock()
-	s.commands <- actorCommand{actorID: actorID, heal: &healCopy}
+	return s.enqueue(actorCommand{actorID: actorID, heal: &healCopy})
 }
 
 // EnqueueShield 把护盾命令压入场景队列。
-func (s *Scene) EnqueueShield(actorID string, shield ShieldCommand) {
+func (s *Scene) EnqueueShield(actorID string, shield ShieldCommand) error {
 	shieldCopy := shield
-	s.commandsMu.Lock()
-	defer s.commandsMu.Unlock()
-	s.commands <- actorCommand{actorID: actorID, shield: &shieldCopy}
+	return s.enqueue(actorCommand{actorID: actorID, shield: &shieldCopy})
 }
 
 // EnqueueRevive 把复活命令压入场景队列。
-func (s *Scene) EnqueueRevive(actorID string) {
+func (s *Scene) EnqueueRevive(actorID string) error {
 	revive := ReviveCommand{}
-	s.commandsMu.Lock()
-	defer s.commandsMu.Unlock()
-	s.commands <- actorCommand{actorID: actorID, revive: &revive}
+	return s.enqueue(actorCommand{actorID: actorID, revive: &revive})
 }
 
 // EmitCastStarted 发出一条施法开始事件。
@@ -1119,6 +1198,8 @@ func (s *Scene) processCommands() {
 				}
 			case actor != nil && cmd.attack != nil:
 				s.applyAttackLocked(cmd.actorID, actor, *cmd.attack)
+			case actor != nil && cmd.skill != nil:
+				s.applySkillLocked(cmd.actorID, actor, *cmd.skill)
 			case actor != nil && cmd.heal != nil:
 				s.applyHealLocked(cmd.actorID, actor, *cmd.heal)
 			case actor != nil && cmd.shield != nil:
@@ -1137,6 +1218,9 @@ func (s *Scene) processCommands() {
 				}
 			}
 			s.flushPendingEventsAfterUnlockLocked()
+			if cmd.sequence > s.acknowledgedSequences[cmd.actorID] {
+				s.acknowledgedSequences[cmd.actorID] = cmd.sequence
+			}
 		default:
 			return
 		}
@@ -1221,14 +1305,14 @@ func (s *Scene) canApplyMoveLocked(actorID string, actor *SceneActor, move MoveC
 	if actor == nil {
 		return false
 	}
-	if s.navigationGrid == nil {
-		return true
-	}
 	if (move.DX == 0 && move.DY == 0) ||
 		move.DX < -1 || move.DX > 1 ||
 		move.DY < -1 || move.DY > 1 ||
 		(move.DX != 0 && move.DY != 0) {
 		return false
+	}
+	if s.navigationGrid == nil {
+		return true
 	}
 
 	x, y := actor.Position()
@@ -1469,9 +1553,13 @@ func (s *Scene) applyAttackLocked(actorID string, actor *SceneActor, attack Atta
 	})
 	if died {
 		s.clearThreatLocked(target.ID())
+		x, y := target.Position()
 		s.emitEventLocked(ActorDiedEvent{
-			ActorID: attack.TargetID,
-			Kind:    target.Kind(),
+			ActorID:    attack.TargetID,
+			TemplateID: target.TemplateID(),
+			Kind:       target.Kind(),
+			X:          x,
+			Y:          y,
 		})
 	}
 	return true
@@ -1656,10 +1744,7 @@ func (s *Scene) eventPosition(event Event) (int, int, bool) {
 			return x, y, true
 		}
 	case ActorDiedEvent:
-		if actor := s.Actor(v.ActorID); actor != nil {
-			x, y := actor.Position()
-			return x, y, true
-		}
+		return v.X, v.Y, true
 	case ActorHealedEvent:
 		if target := s.Actor(v.TargetID); target != nil {
 			x, y := target.Position()

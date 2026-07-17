@@ -1,0 +1,14 @@
+{
+  "maps": [
+    {"id": "field", "width": 24, "height": 16, "aoiRadius": 12, "spawn": {"x": 0, "y": 0}, "blocked": [{"x": 8, "y": 4}, {"x": 8, "y": 5}]},
+    {"id": "cave", "width": 16, "height": 12, "aoiRadius": 10, "spawn": {"x": 1, "y": 1}, "blocked": [{"x": 6, "y": 5}, {"x": 6, "y": 6}]}
+  ],
+  "skills": [{"id": "slash", "damage": 3, "range": 1, "cooldownMilliseconds": 150, "resourceCost": 1, "target": "enemy"}],
+  "player": {"maxResource": 20, "skills": ["slash"]},
+  "dropTables": [{"id": "slime-drop", "entries": [{"itemId": "slime-gel", "weight": 1}]}],
+  "monsters": [
+    {"id": "slime", "maxHP": 12, "spawnX": 4, "spawnY": 0, "dropTableId": "slime-drop"},
+    {"id": "slime-king", "maxHP": 30, "spawnX": 8, "spawnY": 4, "dropTableId": "slime-drop"}
+  ],
+  "instances": [{"id": "cave-run", "mapId": "cave", "maxPlayers": 4, "waves": [{"monsterIds": ["slime", "slime"]}, {"monsterIds": ["slime-king"]}]}]
+}

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	nano "github.com/QTTQ/nano-master"
 	"github.com/QTTQ/nano-master/instances"
+	"github.com/QTTQ/nano-master/mail"
 )
 
 const sessionHeader = "X-Demo-Session"
@@ -328,7 +328,7 @@ func (d *demoServer) handleClaimMail(w http.ResponseWriter, r *http.Request) {
 	}
 	mailID := strings.TrimSpace(req.MailID)
 	if mailID == "" {
-		for _, msg := range d.runtime.Mail().List(session.PlayerID, nano.MailInboxQuery{UnclaimedOnly: true}) {
+		for _, msg := range d.runtime.Mail().List(session.PlayerID, mail.InboxQuery{UnclaimedOnly: true}) {
 			if len(msg.Attachments) == 0 {
 				continue
 			}

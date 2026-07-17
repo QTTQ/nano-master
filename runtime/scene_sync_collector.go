@@ -509,3 +509,10 @@ func squaredDistance(ax, ay, bx, by int) int {
 func swarmObjectID(groupID string) string {
 	return swarmObjectIDPrefix + groupID
 }
+
+func maxInt(left, right int) int {
+	if left > right {
+		return left
+	}
+	return right
+}

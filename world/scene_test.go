@@ -2,17 +2,246 @@ package world_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/QTTQ/nano-master/game"
 	"github.com/QTTQ/nano-master/player"
 	"github.com/QTTQ/nano-master/world"
 	"github.com/QTTQ/nano-master/world/navigation"
 	"github.com/QTTQ/nano-master/world/swarm"
 )
+
+func TestSceneAuthoritativeSkillConsumesResourceAndEnforcesCooldown(t *testing.T) {
+	scene := world.NewScene("skill-authority", 10*time.Millisecond)
+	hero := scene.Enter(world.PlayerEntity("hero"))
+	target := scene.Enter(world.NewMonster("slime", 1, 0, 10))
+	skill := game.Skill{ID: "slash", Damage: 3, Range: 1, CooldownMilliseconds: 20, ResourceCost: 2, Target: game.SkillTargetEnemy}
+	if err := scene.ConfigureActorSkills("hero", []game.Skill{skill}, 4); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := scene.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := scene.EnqueueSequencedSkill("hero", 1, "slime", skill); err != nil {
+		t.Fatal(err)
+	}
+	waitForAcknowledgedSequence(t, scene, "hero", 1)
+	if target.Health() != 7 || scene.ActorResource("hero") != 2 {
+		t.Fatalf("first cast health=%d resource=%d", target.Health(), scene.ActorResource("hero"))
+	}
+	if err := scene.EnqueueSequencedSkill("hero", 2, "slime", skill); err != nil {
+		t.Fatal(err)
+	}
+	waitForAcknowledgedSequence(t, scene, "hero", 2)
+	if target.Health() != 7 || scene.ActorResource("hero") != 2 {
+		t.Fatalf("cooldown cast health=%d resource=%d", target.Health(), scene.ActorResource("hero"))
+	}
+	for scene.TickCount() < 3 {
+		time.Sleep(time.Millisecond)
+	}
+	if err := scene.EnqueueSequencedSkill("hero", 3, "slime", skill); err != nil {
+		t.Fatal(err)
+	}
+	waitForAcknowledgedSequence(t, scene, "hero", 3)
+	if target.Health() != 4 || scene.ActorResource("hero") != 0 || hero == nil {
+		t.Fatalf("third cast health=%d resource=%d", target.Health(), scene.ActorResource("hero"))
+	}
+}
+
+func TestSceneAuthoritativeSkillRejectsOwnershipRangeTargetAndResourceViolations(t *testing.T) {
+	tests := []struct {
+		name      string
+		target    world.Entity
+		configure bool
+		resource  int
+	}{
+		{name: "not owned", target: world.NewMonster("target", 1, 0, 10), resource: 5},
+		{name: "out of range", target: world.NewMonster("target", 3, 0, 10), configure: true, resource: 5},
+		{name: "wrong target", target: world.PlayerEntity("target"), configure: true, resource: 5},
+		{name: "resource short", target: world.NewMonster("target", 1, 0, 10), configure: true, resource: 1},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			scene := world.NewScene("skill-rejected", time.Millisecond)
+			scene.Enter(world.PlayerEntity("hero"))
+			target := scene.Enter(test.target)
+			skill := game.Skill{ID: "slash", Damage: 3, Range: 1, ResourceCost: 2, Target: game.SkillTargetEnemy}
+			if test.configure {
+				if err := scene.ConfigureActorSkills("hero", []game.Skill{skill}, test.resource); err != nil {
+					t.Fatal(err)
+				}
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if err := scene.Start(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := scene.EnqueueSequencedSkill("hero", 1, "target", skill); err != nil {
+				t.Fatal(err)
+			}
+			waitForAcknowledgedSequence(t, scene, "hero", 1)
+			if target.Health() != target.MaxHealth() {
+				t.Fatalf("rejected skill changed target health to %d", target.Health())
+			}
+		})
+	}
+}
+
+func TestSceneSequencedMoveAcknowledgesOnlyAfterTick(t *testing.T) {
+	scene := world.NewScene("sequenced-move", 20*time.Millisecond)
+	scene.Enter(world.PlayerEntity("hero"))
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := scene.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := scene.EnqueueSequencedMove("hero", 1, world.MoveCommand{DX: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if acknowledged := scene.AcknowledgedSequence("hero"); acknowledged != 0 {
+		t.Fatalf("sequence acknowledged before tick: %d", acknowledged)
+	}
+	waitForAcknowledgedSequence(t, scene, "hero", 1)
+	if x, _ := scene.Actor("hero").Position(); x != 1 {
+		t.Fatalf("player x = %d, want 1", x)
+	}
+}
+
+func TestSceneSequencedMoveRejectsDuplicateAndOutOfOrderInput(t *testing.T) {
+	scene := world.NewScene("sequenced-dedup", time.Millisecond)
+	scene.Enter(world.PlayerEntity("hero"))
+	if err := scene.EnqueueSequencedMove("hero", 2, world.MoveCommand{DX: 1}); err != nil {
+		t.Fatal(err)
+	}
+	for _, sequence := range []uint64{2, 1} {
+		if err := scene.EnqueueSequencedMove("hero", sequence, world.MoveCommand{DX: 1}); !errors.Is(err, world.ErrCommandSequenceNotIncreasing) {
+			t.Fatalf("sequence %d error = %v", sequence, err)
+		}
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := scene.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	waitForAcknowledgedSequence(t, scene, "hero", 2)
+	if x, _ := scene.Actor("hero").Position(); x != 1 {
+		t.Fatalf("duplicate input moved player to %d", x)
+	}
+}
+
+func TestSceneSequencedMoveAcknowledgesRejectedMovement(t *testing.T) {
+	scene := world.NewScene("sequenced-collision", time.Millisecond)
+	scene.SetNavigationGrid(navigation.NewGridMap(2, 1, []navigation.Coord{{X: 1, Y: 0}}))
+	scene.Enter(world.PlayerEntity("hero"))
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := scene.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := scene.EnqueueSequencedMove("hero", 1, world.MoveCommand{DX: 1}); err != nil {
+		t.Fatal(err)
+	}
+	waitForAcknowledgedSequence(t, scene, "hero", 1)
+	if x, _ := scene.Actor("hero").Position(); x != 0 {
+		t.Fatalf("blocked movement changed x to %d", x)
+	}
+}
+
+func TestSceneRejectsNonUnitMovementWithoutNavigationGrid(t *testing.T) {
+	scene := world.NewScene("unconfigured-navigation", time.Millisecond)
+	scene.Enter(world.PlayerEntity("hero"))
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := scene.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := scene.EnqueueSequencedMove("hero", 1, world.MoveCommand{DX: 8, DY: -3}); err != nil {
+		t.Fatal(err)
+	}
+	waitForAcknowledgedSequence(t, scene, "hero", 1)
+	if x, y := scene.Actor("hero").Position(); x != 0 || y != 0 {
+		t.Fatalf("unconfigured map accepted teleport movement: (%d,%d)", x, y)
+	}
+}
+
+func TestSceneSequencedMoveReturnsWhenCommandQueueIsFull(t *testing.T) {
+	scene := world.NewScene("sequenced-backpressure", time.Hour)
+	scene.Enter(world.PlayerEntity("hero"))
+	for sequence := uint64(1); sequence <= 128; sequence++ {
+		if err := scene.EnqueueSequencedMove("hero", sequence, world.MoveCommand{DX: 1}); err != nil {
+			t.Fatalf("fill queue at sequence %d: %v", sequence, err)
+		}
+	}
+	result := make(chan error, 1)
+	go func() {
+		result <- scene.EnqueueSequencedMove("hero", 129, world.MoveCommand{DX: 1})
+	}()
+	select {
+	case err := <-result:
+		if !errors.Is(err, world.ErrCommandQueueFull) {
+			t.Fatalf("full queue error = %v", err)
+		}
+	case <-time.After(100 * time.Millisecond):
+		t.Fatal("enqueue blocked while holding the queue lock")
+	}
+}
+
+func TestSceneAllUnsequencedCommandsReturnBackpressure(t *testing.T) {
+	tests := []struct {
+		name    string
+		enqueue func(*world.Scene) error
+	}{
+		{name: "move", enqueue: func(scene *world.Scene) error { return scene.EnqueueCommand("hero", world.MoveCommand{DX: 1}) }},
+		{name: "attack", enqueue: func(scene *world.Scene) error {
+			return scene.EnqueueAttack("hero", world.AttackCommand{TargetID: "slime", Damage: 1})
+		}},
+		{name: "skill", enqueue: func(scene *world.Scene) error {
+			return scene.EnqueueSkill("hero", "slime", game.Skill{ID: "slash", Damage: 1})
+		}},
+		{name: "heal", enqueue: func(scene *world.Scene) error {
+			return scene.EnqueueHeal("hero", world.HealCommand{TargetID: "hero", Amount: 1})
+		}},
+		{name: "shield", enqueue: func(scene *world.Scene) error {
+			return scene.EnqueueShield("hero", world.ShieldCommand{TargetID: "hero", Amount: 1})
+		}},
+		{name: "revive", enqueue: func(scene *world.Scene) error { return scene.EnqueueRevive("hero") }},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			scene := world.NewScene("backpressure-"+test.name, time.Hour)
+			for index := 0; index < 128; index++ {
+				if err := scene.EnqueueCommand("filler", world.MoveCommand{DX: 1}); err != nil {
+					t.Fatalf("fill queue at %d: %v", index, err)
+				}
+			}
+			if err := test.enqueue(scene); !errors.Is(err, world.ErrCommandQueueFull) {
+				t.Fatalf("queue full error = %v", err)
+			}
+		})
+	}
+}
+
+func waitForAcknowledgedSequence(t *testing.T, scene *world.Scene, actorID string, sequence uint64) {
+	t.Helper()
+	deadline := time.Now().Add(300 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		if scene.AcknowledgedSequence(actorID) >= sequence {
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatalf("sequence %d was not acknowledged", sequence)
+}
 
 func TestSceneTicksAndTracksPlayers(t *testing.T) {
 	scene := world.NewScene("scene-1", 20*time.Millisecond)
@@ -65,6 +294,26 @@ func TestSceneRejectsDuplicateStart(t *testing.T) {
 	}
 	if err := scene.Start(ctx); err == nil {
 		t.Fatalf("expected duplicate start to be rejected")
+	}
+}
+
+func TestSceneStartRejectsNonPositiveInterval(t *testing.T) {
+	scene := world.NewScene("invalid-interval", 0)
+	if err := scene.Start(context.Background()); err == nil {
+		t.Fatal("expected invalid interval error")
+	}
+}
+
+func TestWorldAndZoneIgnoreNilChildren(t *testing.T) {
+	w := world.NewWorld()
+	w.AddZone(nil)
+	if len(w.Zones()) != 0 {
+		t.Fatal("nil zone was added")
+	}
+	zone := world.NewZone("zone")
+	zone.AddScene(nil)
+	if len(zone.Scenes()) != 0 {
+		t.Fatal("nil scene was added")
 	}
 }
 
@@ -406,7 +655,7 @@ func TestSceneDeadActorCannotMoveUntilRevived(t *testing.T) {
 	actor := scene.EnterPlayer(player.NewContext("dead-runner"))
 	actor.SetHealth(0)
 
-	scene.EnqueueCommand(actor.ID(), world.MoveCommand{DX: 3, DY: 2})
+	scene.EnqueueCommand(actor.ID(), world.MoveCommand{DX: 1})
 	time.Sleep(40 * time.Millisecond)
 
 	x, y := actor.Position()
@@ -417,11 +666,11 @@ func TestSceneDeadActorCannotMoveUntilRevived(t *testing.T) {
 	scene.EnqueueRevive(actor.ID())
 	time.Sleep(40 * time.Millisecond)
 
-	scene.EnqueueCommand(actor.ID(), world.MoveCommand{DX: 3, DY: 2})
+	scene.EnqueueCommand(actor.ID(), world.MoveCommand{DX: 1})
 	time.Sleep(40 * time.Millisecond)
 
 	x, y = actor.Position()
-	if x != 3 || y != 2 {
+	if x != 1 || y != 0 {
 		t.Fatalf("expected revived actor to move, got (%d,%d)", x, y)
 	}
 }

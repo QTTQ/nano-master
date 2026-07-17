@@ -16,6 +16,9 @@ func NewWorld() *World {
 
 // AddZone 注册一个 Zone。
 func (w *World) AddZone(zone *Zone) {
+	if zone == nil {
+		return
+	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.zones[zone.id] = zone

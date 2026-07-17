@@ -1,176 +1,90 @@
 # Nano
 
-Nano 是一个面向 MMO 的 Go 服务端框架。它的重点不是传统的 request-handler 拼装，而是以 `Scene` 为核心的运行时和玩法模型。
+Nano 是一个以 Godot 为主要客户端、以 Go 执行权威模拟的轻量多人游戏引擎框架。
 
-当前主模型围绕以下主路径展开：
+它适合开放地图、动作战斗、怪物掉落、组队和小型副本等 MMO/RPG 玩法，目标规模接近《英勇之地》这一类游戏；不追求大型分布式平台治理。
 
-- `Connection`
-- `PlayerContext`
-- `SceneActor`
-- `App -> Runtime -> Gateway -> World -> Zone -> Scene`
+## 主路径
 
-这个仓库当前主要面向下面这类游戏需求：
+`nano → game → world → godot → transport`
 
-- PvE 战斗循环
-- PvP 对抗与公会 / 队伍战斗
-- 开放世界移动与区域迁移
-- 需要明确运行时归属的大场景状态同步
+- `nano`：少量稳定的创建与启动入口。
+- `game`：JSON 内容定义、规则校验、队伍模型。
+- `world`：固定 Tick、场景、实体、AOI、碰撞、导航、战斗、AI、掉落和副本波次。
+- `godot`：登录、输入、技能、拾取、组队、副本、快照、预测、插值与纠偏协议。
+- `transport`：可选 TCP/HTTP/WebSocket 承载。
 
-当前运行时已经具备的能力包括：
+`runtime` 和各独立服务包仍可用于需要邮件、背包、经济、匹配等能力的游戏，但不再占据最小接入主路径。
 
-- 场景进出、移动、攻击事件广播
-- 跨场景玩家迁移
-- 带版本号的 `state_sync` 事件包和场景快照
-- 断线重连时重新绑定连接，而不是重建 `SceneActor`
-- 可选的玩家快照仓储接入，支持连接时自动恢复、断线和停服时自动保存
-- 带认证的连接 / 重连入口
-- 重复登录冲突策略与心跳超时清理
-- 内建匹配队列和实例场景创建
-- 玩家与怪物统一 Actor 模型
-- 场景 Tick Driver 扩展 AI 和环境逻辑
-- 可插拔战斗解析与伤害计算
-- 基于属性 / 装备 / Buff 的伤害计算、护盾命令与 DOT/HOT Tick
-- 带冻结、回滚和幂等完成的交易结算
-- 带卖家收益和手续费计算的拍卖结算
-- 内建背包、邮件、广播服务
-- 内建聊天、公会、装备、仓库和 GM 命令服务
-- 运行时日志、指标、审计挂点和诊断快照
-- 玩家快照 build / restore 钩子和 JSON 仓储示例
-- 支持乐观保存风格的版本化玩家快照仓储接口
-- 基于 `database/sql` 的 SQL 风格玩家快照仓储示例
-- 可选异步玩家快照保存队列，支持断线 / 停服路径上的重试钩子
-- AOI 可见性过滤
-- 基础生命、伤害与死亡状态流
+## Godot Demo
 
-## 核心模型
+启动 Go 权威服务：
 
-### 网络边界
-
-- `connection.Connection`：面向传输层的最小连接契约
-- `gateway.Gateway`：把在线连接绑定到玩家
-- `player.Context`：保存玩家身份和运行时位置
-
-### 世界运行时
-
-- `world.World`：管理全部 Zone
-- `world.Zone`：组织一个区域或分片下的场景
-- `world.Scene`：持有 Tick、Actor 表、命令队列和事件流
-- `world.SceneActor`：玩家或实体在场景内的执行对象
-- `world.Monster`：内建最小怪物实体
-- `world.CombatResolver` 和 `world.DamageCalculator`：战斗扩展点
-- `world.Driver`：AI、刷怪、环境逻辑的逐 Tick 扩展点
-
-### 应用生命周期
-
-- `app.App`：进程级入口
-- `runtime.Runtime`：管理 Gateway 状态、世界状态和节点生命周期
-- `Start` / `Stop` 可安全重复调用
-
-### 玩家域服务
-
-- `inventory.Service`：发放、消耗、计数、快照
-- `equipment.Service`：穿戴、卸下、槽位、快照
-- `mail.Service`：发送、已读、附件领取
-- `broadcast.Service`：玩家、场景、区域、全服广播
-- `social.Service`：队伍和关系骨架
-- `matchmaking.Service`：排队和实例元数据
-- `warehouse.Service`：存入、取出、计数、快照
-- `chat.Service`：玩家、场景、队伍、公会、世界聊天
-- `guild.Service`：公会成员和职位管理
-- `stats.Service`：基础 / 当前属性存储
-- `skills.Service`：已学习技能和快捷栏
-- `buffs.Service`：激活状态效果存储
-- `quests.Service`：任务状态和进度
-- `achievements.Service`：长期成就进度
-- `economy.Service`：钱包和奖励结算
-- `loot.Service`：掉落表掷点和发放
-- `trade.Service`：玩家间交易会话
-- `auction.Service`：挂单、购买、取消
-- `gm.Service`：GM 命令注册和执行
-
-背包、邮件和社交服务现在都暴露了仓储挂点，因此默认内存实现可以被替换，而不需要重写运行时对外 API。
-
-运行时同时也暴露了玩家变更和玩家快照 API，因此背包、属性、技能、位置、货币和成长数据可以作为一个玩家聚合体一起持久化。
-
-### 接入与观测
-
-- `auth.Authenticator`：把凭证校验接进运行时
-- `runtime.ConflictPolicy`：控制重复登录行为
-- `runtime.SetHeartbeatConfig(...)`：启用在线超时处理
-- `runtime.SetLogger(...)`、`runtime.Metrics()`、`runtime.SetAuditSink(...)`：运维挂点
-- `runtime.Diagnostics()`：返回面向热点排障的场景与连接快照
-
-## 仓库文档导航
-
-- [docs/get_started.md](./docs/get_started.md)：MMO 运行时快速上手
-- [docs/manual/README.md](./docs/manual/README.md)：完整中文手册，面向接入方和维护者
-- [docs/project_loop.md](./docs/project_loop.md)：当前 MMO 框架路线和迭代状态
-- [examples/demo/mmo](./examples/demo/mmo)：最小运行时示例
-
-## 快速示例
-
-```go
-ctx := context.Background()
-
-a := nano.New(nano.Config{})
-if err := a.Start(ctx); err != nil {
-	log.Fatal(err)
-}
-
-scene := nano.NewScene("starter-field", 50*time.Millisecond)
-if err := scene.Start(ctx); err != nil {
-	log.Fatal(err)
-}
-
-zone := nano.NewZone("starter-zone")
-zone.AddScene(scene)
-
-runtime := a.Runtime()
-runtime.World().AddZone(zone)
-
-conn := nano.NewMemoryConnection("demo-conn")
-if _, err := runtime.ConnectPlayer(conn, "hero-1", "starter-zone", "starter-field"); err != nil {
-	log.Fatal(err)
-}
-if err := runtime.MovePlayer("hero-1", 3, 2); err != nil {
-	log.Fatal(err)
-}
-
-scene.Enter(nano.NewMonster("slime-1", 6, 2, 40))
-if err := runtime.AttackActor("hero-1", "slime-1", 15); err != nil {
-	log.Fatal(err)
-}
-if err := runtime.CastSkill("hero-1", "slime-1", "fireball", 21); err != nil {
-	log.Fatal(err)
-}
-
-if err := runtime.Inventory().Grant("hero-1", "potion", 3); err != nil {
-	log.Fatal(err)
-}
-
-mail := nano.NewMailMessage("Welcome", "Starter rewards")
-mail.Attachments = []nano.ItemStack{
-	nano.NewItemStack("gold", 100),
-}
-if _, err := runtime.Mail().SendToPlayer("hero-1", mail); err != nil {
-	log.Fatal(err)
-}
-if _, err := runtime.Broadcast().World("system.notice", map[string]string{"message": "server live"}); err != nil {
-	log.Fatal(err)
-}
-
-metrics := runtime.Metrics().Snapshot()
-log.Printf("connect_total=%d", metrics["connect_total"])
-log.Printf("diagnostics=%+v", runtime.Diagnostics())
+```bash
+go run ./examples/demo/godot/server
 ```
 
-## 开发
+使用 Godot 4 打开：
 
-Go 版本：
+```text
+examples/demo/godot/project.godot
+```
 
-- `go1.25.0`
+Demo 覆盖：
 
-常用命令：
+- 登录与 WebSocket 自动重连
+- 大地图权威移动
+- 客户端预测、确认序号、重放纠偏和渲染插值
+- AOI 实体同步
+- 技能攻击、怪物死亡和内容配置掉落
+- 靠近拾取与背包快照
+- 2–8 人轻量队伍
+- 配置化副本、唯一怪物实例、波次推进和完成状态
+
+操作：方向键移动，空格攻击，`E` 拾取，`G` 加入队伍，`I` 进入副本。
+
+## 内容驱动
+
+示例内容位于：
+
+```text
+examples/demo/godot/server/content.json
+```
+
+地图尺寸、AOI、阻挡格、出生点、怪物、技能射程/冷却/资源/目标规则、掉落表和副本波次都由 JSON 定义。框架启动时会校验重复 ID、非法数值和错误引用。
+
+```go
+content, err := nano.LoadContent(data)
+if err != nil {
+	log.Fatal(err)
+}
+
+field, _ := content.Map("field")
+scene, err := world.NewSceneFromMapContent(field, 50*time.Millisecond)
+```
+
+## 最小 Go 接入
+
+```go
+content, err := nano.LoadContent(data)
+if err != nil {
+	log.Fatal(err)
+}
+engine, err := nano.NewGame(content, 50*time.Millisecond)
+if err != nil {
+	log.Fatal(err)
+}
+if _, err := engine.EnterPlayer("field", "hero"); err != nil {
+	log.Fatal(err)
+}
+if err := engine.Start(context.Background()); err != nil {
+	log.Fatal(err)
+}
+```
+
+`nano.NewGame` 只装配内容、权威世界和 Godot 协议。邮件、经济、拍卖等能力需要时显式导入对应独立包；完整旧服务装配仍可直接使用 `app` 和 `runtime`，但不会进入根包依赖。
+
+## 质量检查
 
 ```bash
 go test ./...
@@ -178,6 +92,9 @@ go test -race ./...
 go vet ./...
 ```
 
-## 许可证
+详细任务状态见 [docs/project_loop.md](./docs/project_loop.md)。
+Godot 接入和内容替换见 [docs/godot_quickstart.md](./docs/godot_quickstart.md)。
+
+## License
 
 [MIT License](./LICENSE)

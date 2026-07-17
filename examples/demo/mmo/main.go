@@ -6,6 +6,10 @@ import (
 	"time"
 
 	"github.com/QTTQ/nano-master"
+	"github.com/QTTQ/nano-master/app"
+	"github.com/QTTQ/nano-master/connection"
+	"github.com/QTTQ/nano-master/inventory"
+	"github.com/QTTQ/nano-master/mail"
 )
 
 type monsterDriver struct {
@@ -43,7 +47,7 @@ func (d *monsterDriver) Tick(scene *nano.Scene) {
 		dy = -1
 	}
 	if dx != 0 || dy != 0 {
-		scene.EnqueueCommand("slime-1", nano.MoveCommand{DX: dx, DY: dy})
+		_ = scene.EnqueueCommand("slime-1", nano.MoveCommand{DX: dx, DY: dy})
 	}
 }
 
@@ -51,7 +55,7 @@ func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	a := nano.New(nano.Config{})
+	a := app.New(app.Config{})
 	if err := a.Start(ctx); err != nil {
 		log.Fatal(err)
 	}
@@ -71,7 +75,7 @@ func main() {
 	zone.AddScene(scene)
 	runtime.World().AddZone(zone)
 
-	conn := nano.NewMemoryConnection("demo-conn")
+	conn := connection.NewMemory("demo-conn")
 	if _, err := runtime.ConnectPlayer(conn, "hero-1", "starter-zone", "starter-field"); err != nil {
 		log.Fatal(err)
 	}
@@ -89,9 +93,9 @@ func main() {
 		log.Fatal(err)
 	}
 
-	welcome := nano.NewMailMessage("Welcome", "Starter rewards")
-	welcome.Attachments = []nano.ItemStack{
-		nano.NewItemStack("gold", 100),
+	welcome := mail.Message{Subject: "Welcome", Body: "Starter rewards"}
+	welcome.Attachments = []inventory.ItemStack{
+		{ItemID: "gold", Quantity: 100},
 	}
 	if _, err := runtime.Mail().SendToPlayer("hero-1", welcome); err != nil {
 		log.Fatal(err)

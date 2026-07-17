@@ -396,8 +396,8 @@ func TestRuntimeConnectsPlayerAndMovesActor(t *testing.T) {
 	time.Sleep(40 * time.Millisecond)
 
 	x, y := actor.Position()
-	if x != 5 || y != 4 {
-		t.Fatalf("expected actor position (5,4), got (%d,%d)", x, y)
+	if x != 1 || y != 0 {
+		t.Fatalf("expected one authoritative movement step (1,0), got (%d,%d)", x, y)
 	}
 	outbox := conn.Outbox()
 	if len(outbox) == 0 {
@@ -5633,7 +5633,7 @@ func TestRuntimeRevivePlayerRestoresStateAndBroadcastsRevive(t *testing.T) {
 	}
 	time.Sleep(40 * time.Millisecond)
 	x, y := actor.Position()
-	if x != 8 || y != 6 {
+	if x != 1 || y != 0 {
 		t.Fatalf("expected dead player not to move, got (%d,%d)", x, y)
 	}
 
@@ -8262,13 +8262,11 @@ func TestRuntimeAOIFiltersDistantMovementBroadcast(t *testing.T) {
 		t.Fatalf("connect mover: %v", err)
 	}
 	observerConn := connection.NewMemory("aoi-observer")
-	if _, err := r.ConnectPlayer(observerConn, "aoi-observer", "aoi-zone", "aoi-scene"); err != nil {
+	observer, err := r.ConnectPlayer(observerConn, "aoi-observer", "aoi-zone", "aoi-scene")
+	if err != nil {
 		t.Fatalf("connect observer: %v", err)
 	}
-
-	if err := r.MovePlayer("aoi-observer", 100, 100); err != nil {
-		t.Fatalf("move observer away: %v", err)
-	}
+	observer.SetPosition(100, 100)
 	time.Sleep(40 * time.Millisecond)
 	before := len(observerConn.Outbox())
 
@@ -8386,8 +8384,8 @@ func TestRuntimeTransferPreservesActorStateAndMovesFutureBroadcasts(t *testing.T
 		t.Fatalf("expected transferred health 23, got %d", transferred.Health())
 	}
 	x, y := transferred.Position()
-	if x != 12 || y != 5 {
-		t.Fatalf("expected transferred position (12,5), got (%d,%d)", x, y)
+	if x != 1 || y != 0 {
+		t.Fatalf("expected transferred position (1,0), got (%d,%d)", x, y)
 	}
 
 	if err := r.MovePlayer("handoff-player", 1, 0); err != nil {
@@ -8737,8 +8735,8 @@ func TestRuntimeReconnectPlayerRebindsConnectionAndPushesSnapshot(t *testing.T) 
 	if playerState == nil {
 		t.Fatalf("expected reconnect player in snapshot")
 	}
-	if playerState.Health != 19 || playerState.X != 5 || playerState.Y != 2 {
-		t.Fatalf("expected reconnect snapshot to keep health=19 pos=(5,2), got health=%d pos=(%d,%d)", playerState.Health, playerState.X, playerState.Y)
+	if playerState.Health != 19 || playerState.X != 1 || playerState.Y != 0 {
+		t.Fatalf("expected reconnect snapshot to keep health=19 pos=(1,0), got health=%d pos=(%d,%d)", playerState.Health, playerState.X, playerState.Y)
 	}
 
 	reconnectPayloads := joinPayloads(newConn.Outbox())
@@ -9888,19 +9886,27 @@ func TestRuntimeConfirmStateSyncWindowMissAfterSafeReviveActionLockExpiryClearsS
 	if err := r.MovePlayer("sync-window-safe-lock-expire-mover", 1, 0); err != nil {
 		t.Fatalf("move mover second time: %v", err)
 	}
-	time.Sleep(40 * time.Millisecond)
+	waitForRuntimeCondition(t, time.Second, func() bool {
+		actor := safeScene.Actor("sync-window-safe-lock-expire-mover")
+		if actor == nil {
+			return false
+		}
+		x, _ := actor.Position()
+		return x == 2
+	})
 
 	latest, err := r.SceneSnapshot("sync-window-safe-lock-expire-zone", "sync-window-safe-lock-expire-safe")
 	if err != nil {
 		t.Fatalf("scene snapshot: %v", err)
 	}
 	beforeOutbox := len(conn.Outbox())
-	correction, corrected, err := r.ConfirmStateSync("sync-window-safe-lock-expire-player", latest.Version-2)
+	confirmedVersion := latest.Version - 2
+	correction, corrected, err := r.ConfirmStateSync("sync-window-safe-lock-expire-player", confirmedVersion)
 	if err != nil {
 		t.Fatalf("confirm state sync after expiry: %v", err)
 	}
 	if !corrected {
-		t.Fatalf("expected window miss after safe revive action lock expiry to trigger snapshot correction")
+		t.Fatalf("expected window miss after safe revive action lock expiry to trigger snapshot correction: latest=%d confirmed=%d window=%+v", latest.Version, confirmedVersion, safeScene.EventWindowStatus())
 	}
 	combat, ok := correction.PlayerState.(rt.CombatStateSnapshot)
 	if !ok {
@@ -14305,8 +14311,8 @@ func TestRuntimeMatchmakeCreatesInstanceSceneAndTransfersPlayers(t *testing.T) {
 		t.Fatalf("expected player actor in instance scene")
 	}
 	x, y := instanceActor.Position()
-	if x != 2 || y != 1 {
-		t.Fatalf("expected moved actor position (2,1), got (%d,%d)", x, y)
+	if x != 1 || y != 0 {
+		t.Fatalf("expected moved actor position (1,0), got (%d,%d)", x, y)
 	}
 }
 

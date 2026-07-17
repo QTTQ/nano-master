@@ -24,6 +24,9 @@ func (z *Zone) ID() string {
 
 // AddScene 向区域注册场景。
 func (z *Zone) AddScene(scene *Scene) {
+	if scene == nil {
+		return
+	}
 	z.mu.Lock()
 	defer z.mu.Unlock()
 	z.scenes[scene.id] = scene

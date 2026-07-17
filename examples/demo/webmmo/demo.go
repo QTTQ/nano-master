@@ -9,9 +9,12 @@ import (
 	"time"
 
 	nano "github.com/QTTQ/nano-master"
+	"github.com/QTTQ/nano-master/app"
 	"github.com/QTTQ/nano-master/buffs"
 	"github.com/QTTQ/nano-master/economy"
 	"github.com/QTTQ/nano-master/instances"
+	"github.com/QTTQ/nano-master/inventory"
+	"github.com/QTTQ/nano-master/mail"
 	"github.com/QTTQ/nano-master/matchmaking"
 	"github.com/QTTQ/nano-master/runtime"
 	"github.com/QTTQ/nano-master/skills"
@@ -35,15 +38,15 @@ var demoInstanceVictoryReward = economy.Reward{
 	Currencies: []economy.Currency{
 		{CurrencyID: "gold", Amount: 300},
 	},
-	Items: []nano.ItemStack{
-		nano.NewItemStack("gem", 1),
+	Items: []inventory.ItemStack{
+		{ItemID: "gem", Quantity: 1},
 	},
 }
 
 // demoServer 负责装配浏览器 Demo 需要的最小运行时环境。
 // 它把世界、会话和后续 HTTP 入口收拢在一个对象里，避免示例代码散落成多处全局状态。
 type demoServer struct {
-	app      *nano.App
+	app      *app.App
 	runtime  *runtime.Runtime
 	ctx      context.Context
 	cancel   context.CancelFunc
@@ -73,7 +76,7 @@ func newTestDemo(t *testing.T) *demoServer {
 
 func newDemoServer() (*demoServer, error) {
 	ctx, cancel := context.WithCancel(context.Background())
-	app := nano.New(nano.Config{})
+	app := app.New(app.Config{})
 	if err := app.Start(ctx); err != nil {
 		cancel()
 		return nil, err
@@ -268,7 +271,7 @@ func (d *demoServer) buildState(sessionID string) (demoState, error) {
 		Combat:       d.runtime.BuildCombatStateSnapshot(session.PlayerID),
 		Instance:     d.buildInstanceView(session.PlayerID),
 		Inventory:    d.runtime.Inventory().Snapshot(session.PlayerID),
-		Mailbox:      d.runtime.Mail().List(session.PlayerID, nano.MailInboxQuery{}),
+		Mailbox:      d.runtime.Mail().List(session.PlayerID, mail.InboxQuery{}),
 		Stats:        d.runtime.Stats().Snapshot(session.PlayerID),
 		Skills:       d.runtime.Skills().Snapshot(session.PlayerID),
 		Buffs:        d.runtime.Buffs().Snapshot(session.PlayerID),
@@ -486,7 +489,7 @@ func (d *demoServer) spawnDemoInstanceBoss(zoneID, sceneID string) {
 // setupDemoPlayer 为浏览器 Demo 预装一套可直接游玩的角色状态。
 // 这里故意把技能栏、任务、属性和欢迎成就一次性铺好，让前端能稳定展示服务层能力，而不是只看到空面板。
 func (d *demoServer) setupDemoPlayer(playerID string) {
-	d.runtime.Skills().SetDefinition("fireball", nano.SkillDefinition{
+	d.runtime.Skills().SetDefinition("fireball", skills.Definition{
 		SkillID:        "fireball",
 		ManaCost:       10,
 		Cooldown:       800 * time.Millisecond,
@@ -494,7 +497,7 @@ func (d *demoServer) setupDemoPlayer(playerID string) {
 		TargetKind:     skills.TargetKindMonster,
 		TargetRelation: skills.TargetRelationAny,
 	})
-	d.runtime.Skills().SetDefinition("ice-lance", nano.SkillDefinition{
+	d.runtime.Skills().SetDefinition("ice-lance", skills.Definition{
 		SkillID:        "ice-lance",
 		ManaCost:       14,
 		Cooldown:       1200 * time.Millisecond,
@@ -502,7 +505,7 @@ func (d *demoServer) setupDemoPlayer(playerID string) {
 		TargetKind:     skills.TargetKindMonster,
 		TargetRelation: skills.TargetRelationAny,
 	})
-	d.runtime.Skills().SetDefinition("meteor", nano.SkillDefinition{
+	d.runtime.Skills().SetDefinition("meteor", skills.Definition{
 		SkillID:        "meteor",
 		ManaCost:       20,
 		CastTime:       550 * time.Millisecond,
@@ -513,7 +516,7 @@ func (d *demoServer) setupDemoPlayer(playerID string) {
 		AreaRadius:     2,
 		MaxTargets:     3,
 	})
-	d.runtime.Skills().SetDefinition("arc-beam", nano.SkillDefinition{
+	d.runtime.Skills().SetDefinition("arc-beam", skills.Definition{
 		SkillID:         "arc-beam",
 		ManaCost:        18,
 		ChannelTicks:    3,
@@ -591,9 +594,9 @@ func (d *demoServer) grantDemoReward(playerID string) error {
 		return err
 	}
 
-	message := nano.NewMailMessage("补给已送达", "已发放一份演示奖励，可在右侧面板查看。")
-	message.Attachments = []nano.ItemStack{
-		nano.NewItemStack("gem", 3),
+	message := mail.Message{Subject: "补给已送达", Body: "已发放一份演示奖励，可在右侧面板查看。"}
+	message.Attachments = []inventory.ItemStack{
+		{ItemID: "gem", Quantity: 3},
 	}
 	_, err := d.runtime.SendMail(playerID, message)
 	return err
@@ -694,7 +697,7 @@ func (d *demoMonsterDriver) Tick(scene *nano.Scene) {
 				continue
 			}
 			d.nextAttackAt[spawn.ID] = now.Add(d.attackEvery)
-			scene.EnqueueAttack(spawn.ID, world.AttackCommand{
+			_ = scene.EnqueueAttack(spawn.ID, world.AttackCommand{
 				TargetID: target.ID(),
 				Damage:   d.attackPower,
 			})

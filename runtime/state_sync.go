@@ -1288,7 +1288,9 @@ func (r *Runtime) SceneSyncConfig() SceneSyncConfig {
 // ConfirmStateSync 记录一次客户端同步确认。
 // 当客户端版本与当前权威版本一致时，它只推进确认游标；当发现版本缺口或漂移时，会主动回推一份权威快照做纠偏。
 func (r *Runtime) ConfirmStateSync(playerID string, clientVersion uint64) (world.SyncEnvelope, bool, error) {
-	decision, err := r.ConfirmStateSyncWithOptions(playerID, clientVersion, ConfirmStateSyncOptions{})
+	// 旧入口只携带事件版本，不应因后台观察者帧是否恰好生成而改变确认结果。
+	// 需要帧回放的客户端使用 ConfirmStateSyncWithOptions 或 ConfirmStateSyncWithCursor。
+	decision, err := r.confirmStateSync(playerID, ClientSyncCursor{EventVersion: clientVersion}, ConfirmStateSyncOptions{}, false)
 	if err != nil {
 		return world.SyncEnvelope{}, false, err
 	}

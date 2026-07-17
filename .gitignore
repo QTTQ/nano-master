@@ -16,3 +16,6 @@
 .idea/
 .vscode/
 .DS_Store
+
+# Godot 编辑器导入缓存由本地重新生成，不进入版本库。
+**/.godot/
