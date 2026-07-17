@@ -280,7 +280,7 @@ func (r *Runtime) applySkillCastTick(scene *world.Scene, cast *activeSkillCast) 
 		return
 	}
 	for _, targetID := range cast.targetIDs {
-		scene.EnqueueAttack(cast.playerID, world.AttackCommand{
+		_ = scene.EnqueueAttack(cast.playerID, world.AttackCommand{
 			TargetID: targetID,
 			Kind:     world.CombatActionSkill,
 			SkillID:  cast.skillID,

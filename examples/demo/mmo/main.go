@@ -47,7 +47,7 @@ func (d *monsterDriver) Tick(scene *nano.Scene) {
 		dy = -1
 	}
 	if dx != 0 || dy != 0 {
-		scene.EnqueueCommand("slime-1", nano.MoveCommand{DX: dx, DY: dy})
+		_ = scene.EnqueueCommand("slime-1", nano.MoveCommand{DX: dx, DY: dy})
 	}
 }
 

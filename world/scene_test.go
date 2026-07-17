@@ -157,6 +157,23 @@ func TestSceneSequencedMoveAcknowledgesRejectedMovement(t *testing.T) {
 	}
 }
 
+func TestSceneRejectsNonUnitMovementWithoutNavigationGrid(t *testing.T) {
+	scene := world.NewScene("unconfigured-navigation", time.Millisecond)
+	scene.Enter(world.PlayerEntity("hero"))
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := scene.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := scene.EnqueueSequencedMove("hero", 1, world.MoveCommand{DX: 8, DY: -3}); err != nil {
+		t.Fatal(err)
+	}
+	waitForAcknowledgedSequence(t, scene, "hero", 1)
+	if x, y := scene.Actor("hero").Position(); x != 0 || y != 0 {
+		t.Fatalf("unconfigured map accepted teleport movement: (%d,%d)", x, y)
+	}
+}
+
 func TestSceneSequencedMoveReturnsWhenCommandQueueIsFull(t *testing.T) {
 	scene := world.NewScene("sequenced-backpressure", time.Hour)
 	scene.Enter(world.PlayerEntity("hero"))
@@ -176,6 +193,41 @@ func TestSceneSequencedMoveReturnsWhenCommandQueueIsFull(t *testing.T) {
 		}
 	case <-time.After(100 * time.Millisecond):
 		t.Fatal("enqueue blocked while holding the queue lock")
+	}
+}
+
+func TestSceneAllUnsequencedCommandsReturnBackpressure(t *testing.T) {
+	tests := []struct {
+		name    string
+		enqueue func(*world.Scene) error
+	}{
+		{name: "move", enqueue: func(scene *world.Scene) error { return scene.EnqueueCommand("hero", world.MoveCommand{DX: 1}) }},
+		{name: "attack", enqueue: func(scene *world.Scene) error {
+			return scene.EnqueueAttack("hero", world.AttackCommand{TargetID: "slime", Damage: 1})
+		}},
+		{name: "skill", enqueue: func(scene *world.Scene) error {
+			return scene.EnqueueSkill("hero", "slime", game.Skill{ID: "slash", Damage: 1})
+		}},
+		{name: "heal", enqueue: func(scene *world.Scene) error {
+			return scene.EnqueueHeal("hero", world.HealCommand{TargetID: "hero", Amount: 1})
+		}},
+		{name: "shield", enqueue: func(scene *world.Scene) error {
+			return scene.EnqueueShield("hero", world.ShieldCommand{TargetID: "hero", Amount: 1})
+		}},
+		{name: "revive", enqueue: func(scene *world.Scene) error { return scene.EnqueueRevive("hero") }},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			scene := world.NewScene("backpressure-"+test.name, time.Hour)
+			for index := 0; index < 128; index++ {
+				if err := scene.EnqueueCommand("filler", world.MoveCommand{DX: 1}); err != nil {
+					t.Fatalf("fill queue at %d: %v", index, err)
+				}
+			}
+			if err := test.enqueue(scene); !errors.Is(err, world.ErrCommandQueueFull) {
+				t.Fatalf("queue full error = %v", err)
+			}
+		})
 	}
 }
 
@@ -603,7 +655,7 @@ func TestSceneDeadActorCannotMoveUntilRevived(t *testing.T) {
 	actor := scene.EnterPlayer(player.NewContext("dead-runner"))
 	actor.SetHealth(0)
 
-	scene.EnqueueCommand(actor.ID(), world.MoveCommand{DX: 3, DY: 2})
+	scene.EnqueueCommand(actor.ID(), world.MoveCommand{DX: 1})
 	time.Sleep(40 * time.Millisecond)
 
 	x, y := actor.Position()
@@ -614,11 +666,11 @@ func TestSceneDeadActorCannotMoveUntilRevived(t *testing.T) {
 	scene.EnqueueRevive(actor.ID())
 	time.Sleep(40 * time.Millisecond)
 
-	scene.EnqueueCommand(actor.ID(), world.MoveCommand{DX: 3, DY: 2})
+	scene.EnqueueCommand(actor.ID(), world.MoveCommand{DX: 1})
 	time.Sleep(40 * time.Millisecond)
 
 	x, y = actor.Position()
-	if x != 3 || y != 2 {
+	if x != 1 || y != 0 {
 		t.Fatalf("expected revived actor to move, got (%d,%d)", x, y)
 	}
 }

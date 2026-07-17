@@ -256,7 +256,7 @@ func (r *Runtime) advanceMoveTask(scene *world.Scene, task moveTask) {
 		return
 	}
 
-	scene.EnqueueCommand(task.PlayerID, world.MoveCommand{DX: dx, DY: dy})
+	_ = scene.EnqueueCommand(task.PlayerID, world.MoveCommand{DX: dx, DY: dy})
 }
 
 func (r *Runtime) handleNavigationSceneEvent(_ string, _ string, event world.Event) {

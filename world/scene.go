@@ -622,14 +622,9 @@ func (s *Scene) TickInterval() time.Duration {
 }
 
 // EnqueueCommand 把移动命令压入场景队列，等待下一个 Tick 消费。
-func (s *Scene) EnqueueCommand(actorID string, move MoveCommand) {
+func (s *Scene) EnqueueCommand(actorID string, move MoveCommand) error {
 	moveCopy := move
-	s.commandsMu.Lock()
-	defer s.commandsMu.Unlock()
-	select {
-	case s.commands <- actorCommand{actorID: actorID, move: &moveCopy}:
-	default:
-	}
+	return s.enqueue(actorCommand{actorID: actorID, move: &moveCopy})
 }
 
 // EnqueueSequencedMove 把一条带客户端序号的移动命令压入权威 Tick。
@@ -640,14 +635,9 @@ func (s *Scene) EnqueueSequencedMove(actorID string, sequence uint64, move MoveC
 }
 
 // EnqueueAttack 把攻击命令压入场景队列。
-func (s *Scene) EnqueueAttack(actorID string, attack AttackCommand) {
+func (s *Scene) EnqueueAttack(actorID string, attack AttackCommand) error {
 	attackCopy := attack
-	s.commandsMu.Lock()
-	defer s.commandsMu.Unlock()
-	select {
-	case s.commands <- actorCommand{actorID: actorID, attack: &attackCopy}:
-	default:
-	}
+	return s.enqueue(actorCommand{actorID: actorID, attack: &attackCopy})
 }
 
 // EnqueueSequencedAttack 把一条带客户端序号的攻击命令压入权威 Tick。
@@ -657,14 +647,9 @@ func (s *Scene) EnqueueSequencedAttack(actorID string, sequence uint64, attack A
 }
 
 // EnqueueSkill 把服务端内部技能意图加入场景 Tick。
-func (s *Scene) EnqueueSkill(actorID, targetID string, skill game.Skill) {
+func (s *Scene) EnqueueSkill(actorID, targetID string, skill game.Skill) error {
 	command := SkillCommand{TargetID: targetID, Skill: skill}
-	s.commandsMu.Lock()
-	defer s.commandsMu.Unlock()
-	select {
-	case s.commands <- actorCommand{actorID: actorID, skill: &command}:
-	default:
-	}
+	return s.enqueue(actorCommand{actorID: actorID, skill: &command})
 }
 
 // EnqueueSequencedSkill 把 Godot 玩家技能意图加入场景 Tick，并参与权威序号确认。
@@ -689,6 +674,17 @@ func (s *Scene) enqueueSequenced(actorID string, sequence uint64, command actorC
 	}
 }
 
+func (s *Scene) enqueue(command actorCommand) error {
+	s.commandsMu.Lock()
+	defer s.commandsMu.Unlock()
+	select {
+	case s.commands <- command:
+		return nil
+	default:
+		return ErrCommandQueueFull
+	}
+}
+
 // AcknowledgedSequence 返回某个 Actor 已由 Tick 完成裁定的最大命令序号。
 func (s *Scene) AcknowledgedSequence(actorID string) uint64 {
 	s.commandsMu.Lock()
@@ -697,36 +693,21 @@ func (s *Scene) AcknowledgedSequence(actorID string) uint64 {
 }
 
 // EnqueueHeal 把治疗命令压入场景队列。
-func (s *Scene) EnqueueHeal(actorID string, heal HealCommand) {
+func (s *Scene) EnqueueHeal(actorID string, heal HealCommand) error {
 	healCopy := heal
-	s.commandsMu.Lock()
-	defer s.commandsMu.Unlock()
-	select {
-	case s.commands <- actorCommand{actorID: actorID, heal: &healCopy}:
-	default:
-	}
+	return s.enqueue(actorCommand{actorID: actorID, heal: &healCopy})
 }
 
 // EnqueueShield 把护盾命令压入场景队列。
-func (s *Scene) EnqueueShield(actorID string, shield ShieldCommand) {
+func (s *Scene) EnqueueShield(actorID string, shield ShieldCommand) error {
 	shieldCopy := shield
-	s.commandsMu.Lock()
-	defer s.commandsMu.Unlock()
-	select {
-	case s.commands <- actorCommand{actorID: actorID, shield: &shieldCopy}:
-	default:
-	}
+	return s.enqueue(actorCommand{actorID: actorID, shield: &shieldCopy})
 }
 
 // EnqueueRevive 把复活命令压入场景队列。
-func (s *Scene) EnqueueRevive(actorID string) {
+func (s *Scene) EnqueueRevive(actorID string) error {
 	revive := ReviveCommand{}
-	s.commandsMu.Lock()
-	defer s.commandsMu.Unlock()
-	select {
-	case s.commands <- actorCommand{actorID: actorID, revive: &revive}:
-	default:
-	}
+	return s.enqueue(actorCommand{actorID: actorID, revive: &revive})
 }
 
 // EmitCastStarted 发出一条施法开始事件。
@@ -1317,14 +1298,14 @@ func (s *Scene) canApplyMoveLocked(actorID string, actor *SceneActor, move MoveC
 	if actor == nil {
 		return false
 	}
-	if s.navigationGrid == nil {
-		return true
-	}
 	if (move.DX == 0 && move.DY == 0) ||
 		move.DX < -1 || move.DX > 1 ||
 		move.DY < -1 || move.DY > 1 ||
 		(move.DX != 0 && move.DY != 0) {
 		return false
+	}
+	if s.navigationGrid == nil {
+		return true
 	}
 
 	x, y := actor.Position()

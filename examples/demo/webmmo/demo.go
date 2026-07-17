@@ -543,7 +543,7 @@ func (d *demoMonsterDriver) Tick(scene *nano.Scene) {
 				continue
 			}
 			d.nextAttackAt[spawn.ID] = now.Add(d.attackEvery)
-			scene.EnqueueAttack(spawn.ID, world.AttackCommand{
+			_ = scene.EnqueueAttack(spawn.ID, world.AttackCommand{
 				TargetID: target.ID(),
 				Damage:   d.attackPower,
 			})

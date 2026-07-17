@@ -1004,8 +1004,25 @@ func (r *Runtime) MovePlayer(playerID string, dx, dy int) error {
 	}
 	r.clearMoveTask(playerID)
 	r.interruptSkillCastOnMove(playerID)
-	scene.EnqueueCommand(playerID, world.MoveCommand{DX: dx, DY: dy})
-	return nil
+	// 旧 Runtime API 允许调用方传入任意方向量，这里只提取一个正交步长。
+	// 真正的边界、阻挡和占位仍由 world Tick 裁定，避免兼容入口重新变成传送通道。
+	if dx != 0 {
+		dx = sign(dx)
+		dy = 0
+	} else if dy != 0 {
+		dy = sign(dy)
+	}
+	return scene.EnqueueCommand(playerID, world.MoveCommand{DX: dx, DY: dy})
+}
+
+func sign(value int) int {
+	if value < 0 {
+		return -1
+	}
+	if value > 0 {
+		return 1
+	}
+	return 0
 }
 
 // TransferPlayer 将玩家从当前场景迁移到另一个场景。
@@ -1401,12 +1418,11 @@ func (r *Runtime) AttackActor(attackerID, targetID string, damage int) error {
 	}
 	r.clearMoveTask(attackerID)
 	r.breakReviveProtection(attackerID, "attack", targetID, "")
-	scene.EnqueueAttack(attackerID, world.AttackCommand{
+	return scene.EnqueueAttack(attackerID, world.AttackCommand{
 		TargetID: targetID,
 		Kind:     world.CombatActionBasic,
 		Damage:   damage,
 	})
-	return nil
 }
 
 // CastSkill 向攻击者当前场景提交一次技能攻击命令。
@@ -1489,12 +1505,14 @@ func (r *Runtime) CastSkill(attackerID, targetID, skillID string, damage int) er
 	}
 	r.breakReviveProtection(attackerID, "skill", targetID, skillID)
 	for _, resolvedTargetID := range targetIDs {
-		scene.EnqueueAttack(attackerID, world.AttackCommand{
+		if err := scene.EnqueueAttack(attackerID, world.AttackCommand{
 			TargetID: resolvedTargetID,
 			Kind:     world.CombatActionSkill,
 			SkillID:  skillID,
 			Damage:   damage,
-		})
+		}); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -1514,12 +1532,11 @@ func (r *Runtime) HealActor(casterID, targetID string, amount int) error {
 		return errors.New("scene not found")
 	}
 	amount, formula := r.resolveHealingAmount(scene, casterID, targetID, amount)
-	scene.EnqueueHeal(casterID, world.HealCommand{
+	return scene.EnqueueHeal(casterID, world.HealCommand{
 		TargetID: targetID,
 		Amount:   amount,
 		Formula:  formula,
 	})
-	return nil
 }
 
 func (r *Runtime) resolveHealingAmount(scene *world.Scene, casterID, targetID string, amount int) (int, *world.CombatFormulaSnapshot) {
@@ -1571,12 +1588,11 @@ func (r *Runtime) ApplyShield(casterID, targetID string, amount int) error {
 	if scene == nil {
 		return errors.New("scene not found")
 	}
-	scene.EnqueueShield(casterID, world.ShieldCommand{
+	return scene.EnqueueShield(casterID, world.ShieldCommand{
 		TargetID: targetID,
 		Layer:    world.ShieldLayerNormal,
 		Amount:   amount,
 	})
-	return nil
 }
 
 // ApplyBarrier 向施法者当前场景提交一次优先屏障命令。
@@ -1594,12 +1610,11 @@ func (r *Runtime) ApplyBarrier(casterID, targetID string, amount int) error {
 	if scene == nil {
 		return errors.New("scene not found")
 	}
-	scene.EnqueueShield(casterID, world.ShieldCommand{
+	return scene.EnqueueShield(casterID, world.ShieldCommand{
 		TargetID: targetID,
 		Layer:    world.ShieldLayerBarrier,
 		Amount:   amount,
 	})
-	return nil
 }
 
 // AttackPlayer 兼容玩家发起攻击的语义入口。
@@ -1651,8 +1666,7 @@ func (r *Runtime) RevivePlayer(playerID string) error {
 		actor.SetPosition(destination.X, destination.Y)
 	}
 	r.setPendingReviveDestinationKind(playerID, destination.Kind)
-	scene.EnqueueRevive(playerID)
-	return nil
+	return scene.EnqueueRevive(playerID)
 }
 
 // canAttack 用于做运行时级别的基础攻击关系判断。

@@ -61,12 +61,14 @@ func TestSceneProcessesMoveCommandsOnTick(t *testing.T) {
 	}
 
 	actor := scene.EnterPlayer(playerCtx)
-	scene.EnqueueCommand(actor.PlayerID(), world.MoveCommand{DX: 3, DY: -2})
+	if err := scene.EnqueueCommand(actor.PlayerID(), world.MoveCommand{DX: 1}); err != nil {
+		t.Fatal(err)
+	}
 	time.Sleep(40 * time.Millisecond)
 
 	x, y := actor.Position()
-	if x != 3 || y != -2 {
-		t.Fatalf("expected actor position to update to (3,-2), got (%d,%d)", x, y)
+	if x != 1 || y != 0 {
+		t.Fatalf("expected actor position to update to (1,0), got (%d,%d)", x, y)
 	}
 }
 

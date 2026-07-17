@@ -54,5 +54,5 @@ func (d *ConfiguredAIDriver) Tick(scene *Scene) {
 	if target == nil {
 		return
 	}
-	scene.EnqueueSkill(d.actorID, target.ID(), d.skill)
+	_ = scene.EnqueueSkill(d.actorID, target.ID(), d.skill)
 }
