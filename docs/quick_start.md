@@ -186,11 +186,13 @@ go run .
 
 这里创建的是权威游戏内核。要接入真实 Godot 客户端，还需要按 [Godot 客户端接入](./godot_client.md) 增加 WebSocket 会话和快照发送。
 
-## 5. 接下来改哪里
+## 5. 根据你的开发目标继续阅读
 
-- 替换地图、怪物、技能、AI、掉落、副本：阅读 [使用 Nano 开发游戏](./game_development.md)。
-- 接入 Godot 网络和预测纠偏：阅读 [Godot 客户端接入](./godot_client.md)。
-- 需要背包、邮件、经济和存档：阅读 [可选服务与 Runtime](./optional_services.md)。
+快速开始到这里已经结束。下面是不同开发目标对应的专题指南，不是框架或文档的未完成项：
+
+- 想制作自己的地图、怪物、技能、AI、掉落和副本：阅读 [使用 Nano 开发游戏](./game_development.md)。
+- 想把自己的 Godot 项目连接到 Nano，并实现预测和权威纠偏：阅读 [Godot 客户端接入](./godot_client.md)。
+- 游戏已经需要背包、邮件、经济和持久化存档：阅读 [可选服务与 Runtime](./optional_services.md)。
 
 ## 6. 常见问题
 
