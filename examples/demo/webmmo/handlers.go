@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -36,6 +35,7 @@ func (d *demoServer) handler() http.Handler {
 	mux.HandleFunc("/api/action/broadcast", d.handleBroadcast)
 	mux.HandleFunc("/api/action/mail-reward", d.handleMailReward)
 	mux.HandleFunc("/api/action/claim-mail", d.handleClaimMail)
+	mux.HandleFunc("/api/action/claim-achievement", d.handleClaimAchievement)
 	mux.HandleFunc("/api/action/instance", d.handleInstance)
 	mux.HandleFunc("/api/action/instance/reset", d.handleInstanceReset)
 	mux.HandleFunc("/api/action/instance/leave", d.handleInstanceLeave)
@@ -169,6 +169,10 @@ func (d *demoServer) handleMove(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
+	if err := d.applyDemoActionProgress(session.PlayerID); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
 	time.Sleep(80 * time.Millisecond)
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -209,6 +213,10 @@ func (d *demoServer) handleAttack(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
+	if err := d.applyDemoActionProgress(session.PlayerID); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
 	time.Sleep(80 * time.Millisecond)
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -229,6 +237,10 @@ func (d *demoServer) handleCast(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := d.runtime.CastSkill(session.PlayerID, target.ID(), skillID, 21); err != nil {
 		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	if err := d.applyDemoActionProgress(session.PlayerID); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
 	time.Sleep(80 * time.Millisecond)
@@ -296,7 +308,7 @@ func (d *demoServer) handleMailReward(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := d.sendDemoReward(context.Background(), session.PlayerID); err != nil {
+	if err := d.grantDemoReward(session.PlayerID); err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
@@ -329,6 +341,38 @@ func (d *demoServer) handleClaimMail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := d.runtime.Mail().ClaimAttachments(session.PlayerID, mailID); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (d *demoServer) handleClaimAchievement(w http.ResponseWriter, r *http.Request) {
+	session, ok := d.requireSession(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		AchievementID string `json:"achievementId"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&req)
+	}
+	achievementID := strings.TrimSpace(req.AchievementID)
+	if achievementID == "" {
+		for _, entry := range d.runtime.Achievements().Snapshot(session.PlayerID) {
+			if entry.CompletedAt.IsZero() || !entry.ClaimedAt.IsZero() {
+				continue
+			}
+			achievementID = entry.AchievementID
+			break
+		}
+	}
+	if achievementID == "" {
+		writeError(w, http.StatusBadRequest, errors.New("no claimable achievement found"))
+		return
+	}
+	if err := d.claimDemoAchievementReward(session.PlayerID, achievementID); err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
@@ -470,22 +514,6 @@ func (d *demoServer) combatTargetAndSkillFromRequest(r *http.Request, playerID s
 		return "", skillID
 	}
 	return target.ID(), skillID
-}
-
-func (d *demoServer) sendDemoReward(_ context.Context, playerID string) error {
-	if err := d.runtime.Inventory().Grant(playerID, "potion", 2); err != nil {
-		return err
-	}
-	if err := d.runtime.Economy().GrantCurrency(playerID, "gold", 100); err != nil {
-		return err
-	}
-
-	message := nano.NewMailMessage("补给已送达", "已发放一份演示奖励，可在右侧面板查看。")
-	message.Attachments = []nano.ItemStack{
-		nano.NewItemStack("gem", 3),
-	}
-	_, err := d.runtime.SendMail(playerID, message)
-	return err
 }
 
 func writeJSON(w http.ResponseWriter, status int, payload interface{}) {

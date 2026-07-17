@@ -62,6 +62,7 @@
             <button data-action="disconnect">断开</button>
             <button id="revive-btn" data-action="revive">原地复活</button>
             <button data-action="reward">发奖励</button>
+            <button data-action="claim-achievement">领奖成就</button>
             <button data-action="broadcast">发广播</button>
             <button data-action="instance">进入副本</button>
           </div>
@@ -78,6 +79,21 @@
           <div class="combat-row">
             <button class="accent" data-action="attack">普通攻击</button>
             <button class="accent" data-action="cast">火球术</button>
+          </div>
+
+          <div class="panel-block">
+            <h3>技能条</h3>
+            <div id="hotbar" class="hotbar">
+              <button class="hotbar-slot" data-skill-slot="1">Q</button>
+              <button class="hotbar-slot" data-skill-slot="2">W</button>
+              <button class="hotbar-slot" data-skill-slot="3">E</button>
+              <button class="hotbar-slot" data-skill-slot="4">R</button>
+            </div>
+          </div>
+
+          <div id="combat-panel" class="target-card">
+            <strong>战斗阶段：idle</strong>
+            <span>当前没有读条、控制或冷却提示。</span>
           </div>
 
           <div id="instance-panel" class="instance-panel">
@@ -113,6 +129,10 @@
               <p>背包 / 邮件 / 经济</p>
             </div>
             <div class="panel-block">
+              <h3>属性</h3>
+              <ul id="stats-list" class="compact-list"></ul>
+            </div>
+            <div class="panel-block">
               <h3>背包</h3>
               <ul id="inventory-list" class="compact-list"></ul>
             </div>
@@ -127,6 +147,18 @@
             <div class="panel-block">
               <h3>技能</h3>
               <ul id="skill-list" class="compact-list"></ul>
+            </div>
+            <div class="panel-block">
+              <h3>Buff</h3>
+              <ul id="buff-list" class="compact-list"></ul>
+            </div>
+            <div class="panel-block">
+              <h3>任务</h3>
+              <ul id="quest-list" class="compact-list"></ul>
+            </div>
+            <div class="panel-block">
+              <h3>成就</h3>
+              <ul id="achievement-list" class="compact-list"></ul>
             </div>
           </article>
 

@@ -11,6 +11,8 @@ import (
 	nano "github.com/QTTQ/nano-master"
 	"github.com/QTTQ/nano-master/inventory"
 	"github.com/QTTQ/nano-master/player"
+	"github.com/QTTQ/nano-master/quests"
+	"github.com/QTTQ/nano-master/runtime"
 	"github.com/QTTQ/nano-master/world"
 	"github.com/QTTQ/nano-master/world/navigation"
 )
@@ -30,6 +32,65 @@ func TestDemoConnectBuildsInitialState(t *testing.T) {
 	}
 	if len(state.Scene.Actors) == 0 {
 		t.Fatal("expected scene actors")
+	}
+	if state.Map == nil {
+		t.Fatal("expected navigation map metadata")
+	}
+	if state.Map.Width != 16 || state.Map.Height != 10 {
+		t.Fatalf("expected 16x10 demo map, got %+v", state.Map)
+	}
+	if len(state.Map.Blocked) == 0 {
+		t.Fatalf("expected blocked cells in demo map, got %+v", state.Map)
+	}
+	if state.Combat.Stage != runtime.CombatStageIdle {
+		t.Fatalf("expected idle combat stage, got %s", state.Combat.Stage)
+	}
+	if state.Stats["mana"].Base <= 0 {
+		t.Fatalf("expected starter mana stats, got %+v", state.Stats["mana"])
+	}
+	for _, slot := range []int{1, 2, 3, 4} {
+		if state.Skills.Hotbar[slot] == "" {
+			t.Fatalf("expected equipped skill in slot %d, got %+v", slot, state.Skills.Hotbar)
+		}
+	}
+	quest, ok := state.Quests["field-training"]
+	if !ok {
+		t.Fatalf("expected starter quest, got %+v", state.Quests)
+	}
+	if quest.Status != quests.StatusAccepted {
+		t.Fatalf("expected accepted starter quest, got %+v", quest)
+	}
+	achievement, ok := state.Achievements["welcome-demo"]
+	if !ok {
+		t.Fatalf("expected welcome achievement, got %+v", state.Achievements)
+	}
+	if achievement.CompletedAt.IsZero() {
+		t.Fatalf("expected completed welcome achievement, got %+v", achievement)
+	}
+	if !achievement.ClaimedAt.IsZero() {
+		t.Fatalf("expected welcome achievement to start unclaimed, got %+v", achievement)
+	}
+}
+
+func TestDemoStateUsesInstanceNavigationMapAfterEnteringInstance(t *testing.T) {
+	demo := newHTTPTestDemo(t)
+
+	session := demo.mustConnect(t)
+	demo.mustPostJSON(t, "/api/action/instance", map[string]string{}, session)
+
+	state := demo.mustState(t, session)
+	if state.Map == nil {
+		t.Fatal("expected instance navigation map metadata")
+	}
+	if state.Map.Width != 16 || state.Map.Height != 10 {
+		t.Fatalf("expected instance map size 16x10, got %+v", state.Map)
+	}
+	blocked := map[navigation.Coord]struct{}{}
+	for _, cell := range state.Map.Blocked {
+		blocked[cell] = struct{}{}
+	}
+	if _, ok := blocked[navigation.Coord{X: 9, Y: 2}]; !ok {
+		t.Fatalf("expected instance wall cell (9,2), got %+v", state.Map.Blocked)
 	}
 }
 
@@ -77,8 +138,59 @@ func TestDemoHTTPActionsUpdateState(t *testing.T) {
 	if len(state.Inventory) == 0 && len(state.Mailbox) == 0 {
 		t.Fatal("expected reward-related state")
 	}
+	if len(state.Buffs) == 0 {
+		t.Fatalf("expected reward buff in state, got %+v", state.Buffs)
+	}
+	if quest := state.Quests["field-training"]; quest.Progress == 0 {
+		t.Fatalf("expected starter quest progress after actions, got %+v", quest)
+	}
 	if state.Diagnostics.ConnectionCount == 0 {
 		t.Fatal("expected diagnostics snapshot")
+	}
+}
+
+func TestDemoCanClaimAchievementRewardFromHTTP(t *testing.T) {
+	demo := newHTTPTestDemo(t)
+
+	session := demo.mustConnect(t)
+	before := demo.mustState(t, session)
+	achievement := before.Achievements["welcome-demo"]
+	if achievement.CompletedAt.IsZero() {
+		t.Fatalf("expected claimable achievement before claim, got %+v", achievement)
+	}
+	if before.Economy["gold"] != 0 {
+		t.Fatalf("expected no starter gold before claim, got %d", before.Economy["gold"])
+	}
+
+	demo.mustPostJSON(t, "/api/action/claim-achievement", map[string]string{}, session)
+
+	after := demo.mustState(t, session)
+	claimed := after.Achievements["welcome-demo"]
+	if claimed.ClaimedAt.IsZero() {
+		t.Fatalf("expected claimed achievement after request, got %+v", claimed)
+	}
+	if after.Economy["gold"] < 50 {
+		t.Fatalf("expected achievement claim reward gold, got %d", after.Economy["gold"])
+	}
+}
+
+func TestDemoStateIncludesCombatSnapshotWhileCasting(t *testing.T) {
+	demo := newHTTPTestDemo(t)
+
+	session := demo.mustConnect(t)
+	demo.mustPostJSON(t, "/api/action/cast", map[string]string{
+		"skillId": "meteor",
+	}, session)
+
+	state := demo.mustState(t, session)
+	if state.Combat.Casting == nil {
+		t.Fatalf("expected combat casting snapshot, got %+v", state.Combat)
+	}
+	if state.Combat.Casting.SkillID != "meteor" {
+		t.Fatalf("expected meteor cast snapshot, got %+v", state.Combat.Casting)
+	}
+	if state.Combat.Stage != runtime.CombatStageCasting {
+		t.Fatalf("expected casting stage during meteor, got %+v", state.Combat)
 	}
 }
 

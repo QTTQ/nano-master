@@ -9,11 +9,13 @@ import (
 	"time"
 
 	nano "github.com/QTTQ/nano-master"
+	"github.com/QTTQ/nano-master/buffs"
 	"github.com/QTTQ/nano-master/economy"
 	"github.com/QTTQ/nano-master/instances"
 	"github.com/QTTQ/nano-master/matchmaking"
 	"github.com/QTTQ/nano-master/runtime"
 	"github.com/QTTQ/nano-master/skills"
+	"github.com/QTTQ/nano-master/stats"
 	"github.com/QTTQ/nano-master/world"
 	"github.com/QTTQ/nano-master/world/navigation"
 )
@@ -24,6 +26,9 @@ const (
 	demoInstanceSceneID = "ruins-template"
 	demoTickInterval    = 20 * time.Millisecond
 	demoInstanceBossID  = "ruins-warden"
+	demoStarterQuestID  = "field-training"
+	demoWelcomeAchID    = "welcome-demo"
+	demoSupplyBuffID    = "supply-aura"
 )
 
 var demoInstanceVictoryReward = economy.Reward{
@@ -251,6 +256,7 @@ func (d *demoServer) buildState(sessionID string) (demoState, error) {
 	if err != nil {
 		return demoState{}, err
 	}
+	scene := d.runtime.World().Scene(zoneID, sceneID)
 	sort.Slice(snapshot.Actors, func(i, j int) bool {
 		return snapshot.Actors[i].ActorID < snapshot.Actors[j].ActorID
 	})
@@ -258,6 +264,8 @@ func (d *demoServer) buildState(sessionID string) (demoState, error) {
 		Session:      session.view(),
 		Player:       demoPlayerView{PlayerID: session.PlayerID, ZoneID: zoneID, SceneID: sceneID},
 		Scene:        snapshot,
+		Map:          buildDemoMapView(scene),
+		Combat:       d.runtime.BuildCombatStateSnapshot(session.PlayerID),
 		Instance:     d.buildInstanceView(session.PlayerID),
 		Inventory:    d.runtime.Inventory().Snapshot(session.PlayerID),
 		Mailbox:      d.runtime.Mail().List(session.PlayerID, nano.MailInboxQuery{}),
@@ -270,6 +278,31 @@ func (d *demoServer) buildState(sessionID string) (demoState, error) {
 		Diagnostics:  d.runtime.Diagnostics(),
 		Events:       session.eventsJSON(),
 	}, nil
+}
+
+func buildDemoMapView(scene *world.Scene) *demoMapView {
+	if scene == nil {
+		return nil
+	}
+	grid := scene.NavigationGrid()
+	if grid.Width <= 0 || grid.Height <= 0 {
+		return nil
+	}
+	blocked := make([]navigation.Coord, 0, len(grid.BlockedSet))
+	for cell := range grid.BlockedSet {
+		blocked = append(blocked, cell)
+	}
+	sort.Slice(blocked, func(i, j int) bool {
+		if blocked[i].Y != blocked[j].Y {
+			return blocked[i].Y < blocked[j].Y
+		}
+		return blocked[i].X < blocked[j].X
+	})
+	return &demoMapView{
+		Width:   grid.Width,
+		Height:  grid.Height,
+		Blocked: blocked,
+	}
 }
 
 func (d *demoServer) nearestMonster(playerID string) *world.SceneActor {
@@ -398,6 +431,9 @@ func (d *demoServer) syncDemoInstanceProgress(playerID string) error {
 		return err
 	}
 	if progress.Status == instances.StatusVictory {
+		if err := d.applyDemoInstanceVictoryProgress(playerID); err != nil {
+			return err
+		}
 		_, err = d.runtime.BroadcastInstanceResult(instance.ID)
 		return err
 	}
@@ -447,16 +483,134 @@ func (d *demoServer) spawnDemoInstanceBoss(zoneID, sceneID string) {
 	scene.Enter(nano.NewMonster(demoInstanceBossID, 11, 3, 90))
 }
 
+// setupDemoPlayer 为浏览器 Demo 预装一套可直接游玩的角色状态。
+// 这里故意把技能栏、任务、属性和欢迎成就一次性铺好，让前端能稳定展示服务层能力，而不是只看到空面板。
 func (d *demoServer) setupDemoPlayer(playerID string) {
 	d.runtime.Skills().SetDefinition("fireball", nano.SkillDefinition{
 		SkillID:        "fireball",
+		ManaCost:       10,
 		Cooldown:       800 * time.Millisecond,
 		SharedCooldown: 250 * time.Millisecond,
 		TargetKind:     skills.TargetKindMonster,
 		TargetRelation: skills.TargetRelationAny,
 	})
-	_ = d.runtime.Skills().Learn(playerID, "fireball", 1)
-	_ = d.runtime.Skills().Equip(playerID, 1, "fireball")
+	d.runtime.Skills().SetDefinition("ice-lance", nano.SkillDefinition{
+		SkillID:        "ice-lance",
+		ManaCost:       14,
+		Cooldown:       1200 * time.Millisecond,
+		SharedCooldown: 250 * time.Millisecond,
+		TargetKind:     skills.TargetKindMonster,
+		TargetRelation: skills.TargetRelationAny,
+	})
+	d.runtime.Skills().SetDefinition("meteor", nano.SkillDefinition{
+		SkillID:        "meteor",
+		ManaCost:       20,
+		CastTime:       550 * time.Millisecond,
+		Cooldown:       2 * time.Second,
+		SharedCooldown: 300 * time.Millisecond,
+		TargetKind:     skills.TargetKindMonster,
+		TargetRelation: skills.TargetRelationAny,
+		AreaRadius:     2,
+		MaxTargets:     3,
+	})
+	d.runtime.Skills().SetDefinition("arc-beam", nano.SkillDefinition{
+		SkillID:         "arc-beam",
+		ManaCost:        18,
+		ChannelTicks:    3,
+		ChannelInterval: 220 * time.Millisecond,
+		Cooldown:        3 * time.Second,
+		SharedCooldown:  300 * time.Millisecond,
+		TargetKind:      skills.TargetKindMonster,
+		TargetRelation:  skills.TargetRelationAny,
+	})
+
+	for slot, skillID := range map[int]string{
+		1: "fireball",
+		2: "ice-lance",
+		3: "meteor",
+		4: "arc-beam",
+	} {
+		_ = d.runtime.Skills().Learn(playerID, skillID, 1)
+		_ = d.runtime.Skills().Equip(playerID, slot, skillID)
+	}
+
+	_ = d.runtime.Stats().Set(playerID, "mana", stats.Value{Base: 100, Current: 100})
+	_ = d.runtime.Stats().Set(playerID, "attack", stats.Value{Base: 18, Current: 18})
+	_ = d.runtime.Stats().Set(playerID, "defense", stats.Value{Base: 6, Current: 6})
+
+	_ = d.runtime.Quests().Accept(playerID, demoStarterQuestID, 3)
+	_, _ = d.runtime.Achievements().Track(playerID, demoWelcomeAchID, 1, 1)
+}
+
+// applyDemoActionProgress 用统一玩家变更入口推进演示任务。
+// 这样页面上的移动、普攻和施法都会真实驱动任务面板，而不是静态占位。
+func (d *demoServer) applyDemoActionProgress(playerID string) error {
+	if playerID == "" {
+		return nil
+	}
+	return d.runtime.ApplyPlayerMutation(playerID, runtime.PlayerMutation{
+		QuestProgress: map[string]int{
+			demoStarterQuestID: 1,
+		},
+	})
+}
+
+// applyDemoInstanceVictoryProgress 在首次通关时补齐副本任务和成就进度。
+// 这样副本不仅有金币掉落，还能把服务层的“任务完成/成就达成”一起展示出来。
+func (d *demoServer) applyDemoInstanceVictoryProgress(playerID string) error {
+	if playerID == "" {
+		return nil
+	}
+	return d.runtime.ApplyPlayerMutation(playerID, runtime.PlayerMutation{
+		AchievementProgress: []runtime.AchievementProgress{
+			{AchievementID: "ruins-clear", Delta: 1, Target: 1},
+		},
+	})
+}
+
+// grantDemoReward 把奖励按钮串成一个完整的服务演示动作。
+// 一次操作同时覆盖背包、货币、邮件和临时 Buff，让右侧面板能明显看到多服务联动。
+func (d *demoServer) grantDemoReward(playerID string) error {
+	if err := d.runtime.Inventory().Grant(playerID, "potion", 2); err != nil {
+		return err
+	}
+	if err := d.runtime.Economy().GrantCurrency(playerID, "gold", 100); err != nil {
+		return err
+	}
+	if err := d.runtime.Buffs().Add(playerID, buffs.Entry{
+		BuffID:       demoSupplyBuffID,
+		SourceID:     "demo-reward",
+		Category:     buffs.CategoryBuff,
+		Stacks:       1,
+		Dispellable:  true,
+		Modifiers:    map[string]int{"attack": 4},
+		PeriodicHeal: 2,
+		TickInterval: 400 * time.Millisecond,
+		ExpiresAt:    time.Now().Add(15 * time.Second),
+	}); err != nil {
+		return err
+	}
+
+	message := nano.NewMailMessage("补给已送达", "已发放一份演示奖励，可在右侧面板查看。")
+	message.Attachments = []nano.ItemStack{
+		nano.NewItemStack("gem", 3),
+	}
+	_, err := d.runtime.SendMail(playerID, message)
+	return err
+}
+
+// claimDemoAchievementReward 负责领取一个已完成成就，并补一份演示奖励。
+// 奖励只在第一次领取时发放，避免刷新页面后重复薅同一个成就。
+func (d *demoServer) claimDemoAchievementReward(playerID, achievementID string) error {
+	before := d.runtime.Achievements().Snapshot(playerID)[achievementID]
+	entry, err := d.runtime.Achievements().Claim(playerID, achievementID)
+	if err != nil {
+		return err
+	}
+	if before.ClaimedAt.IsZero() && !entry.ClaimedAt.IsZero() {
+		return d.runtime.Economy().GrantCurrency(playerID, "gold", 50)
+	}
+	return nil
 }
 
 type demoMonsterSpawn struct {

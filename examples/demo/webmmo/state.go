@@ -11,6 +11,7 @@ import (
 	"github.com/QTTQ/nano-master/skills"
 	"github.com/QTTQ/nano-master/stats"
 	"github.com/QTTQ/nano-master/world"
+	"github.com/QTTQ/nano-master/world/navigation"
 )
 
 // demoPlayerView 汇总前端最常用的玩家定位信息，避免前端自己再从多个结构里拼装当前位置。
@@ -36,12 +37,22 @@ type demoInstanceView struct {
 	CanLeave        bool             `json:"canLeave"`
 }
 
+// demoMapView 把场景权威导航网格整理成前端可直接使用的地图视图。
+// 前端据此完成固定比例投影、右键落点换算和障碍渲染，避免再用演员包围盒猜地图边界。
+type demoMapView struct {
+	Width   int                 `json:"width"`
+	Height  int                 `json:"height"`
+	Blocked []navigation.Coord  `json:"blocked,omitempty"`
+}
+
 // demoState 是演示页消费的统一状态视图。
 // 它把场景快照和服务层快照收敛到同一个结构，方便前端直接渲染，不再到处拼接口。
 type demoState struct {
 	Session      browserSessionView            `json:"session"`
 	Player       demoPlayerView                `json:"player"`
 	Scene        world.SceneSnapshot           `json:"scene"`
+	Map          *demoMapView                  `json:"map,omitempty"`
+	Combat       runtime.CombatStateSnapshot   `json:"combat"`
 	Instance     *demoInstanceView             `json:"instance,omitempty"`
 	Inventory    []inventory.ItemStack         `json:"inventory"`
 	Mailbox      []mail.Message                `json:"mailbox"`

@@ -243,6 +243,25 @@ button.accent {
   margin-top: 12px;
 }
 
+.hotbar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.hotbar-slot {
+  min-height: 78px;
+  padding: 10px 8px;
+  text-align: left;
+  line-height: 1.35;
+}
+
+.hotbar-slot small {
+  display: block;
+  color: rgba(33, 23, 13, 0.75);
+  font-size: 11px;
+}
+
 button:disabled {
   cursor: not-allowed;
   filter: grayscale(0.25);
@@ -323,7 +342,14 @@ button:disabled {
   flex-wrap: wrap;
 }
 
+.achievement-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .mini-btn {
+  margin-top: 8px;
   padding: 8px 10px;
   font-size: 12px;
 }
@@ -368,7 +394,8 @@ button:disabled {
 
   .button-grid,
   .combat-row,
-  .instance-actions {
+  .instance-actions,
+  .hotbar {
     grid-template-columns: 1fr;
   }
 }
