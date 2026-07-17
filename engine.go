@@ -27,13 +27,14 @@ func NewGame(content Content, interval time.Duration) (*GameEngine, error) {
 	if interval <= 0 {
 		return nil, errors.New("game tick interval must be positive")
 	}
-	if err := content.Validate(); err != nil {
+	ownedContent := content.Clone()
+	if err := ownedContent.Validate(); err != nil {
 		return nil, err
 	}
 	gameWorld := world.NewWorld()
 	zone := world.NewZone("game")
-	scenes := make(map[string]*world.Scene, len(content.Maps))
-	for _, definition := range content.Maps {
+	scenes := make(map[string]*world.Scene, len(ownedContent.Maps))
+	for _, definition := range ownedContent.Maps {
 		scene, err := world.NewSceneFromMapContent(definition, interval)
 		if err != nil {
 			return nil, err
@@ -42,7 +43,7 @@ func NewGame(content Content, interval time.Duration) (*GameEngine, error) {
 		zone.AddScene(scene)
 	}
 	gameWorld.AddZone(zone)
-	return &GameEngine{content: content, world: gameWorld, scenes: scenes}, nil
+	return &GameEngine{content: ownedContent, world: gameWorld, scenes: scenes}, nil
 }
 
 // Start 启动引擎持有的全部权威地图场景。
@@ -84,7 +85,7 @@ func (e *GameEngine) Stop() {
 }
 
 // Content 返回只读使用的内容包值。
-func (e *GameEngine) Content() Content { return e.content }
+func (e *GameEngine) Content() Content { return e.content.Clone() }
 
 // World 返回权威世界。
 func (e *GameEngine) World() *World { return e.world }

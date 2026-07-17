@@ -48,3 +48,26 @@ func TestLoadContentFromRoot(t *testing.T) {
 		t.Fatalf("content=%#v err=%v", content, err)
 	}
 }
+
+func TestGameEngineOwnsImmutableContentCopy(t *testing.T) {
+	content := nano.Content{
+		Maps:   []nano.Map{{ID: "field", Width: 8, Height: 8, Blocked: []nano.Point{{X: 2, Y: 2}}, Spawn: nano.Point{X: 1, Y: 1}}},
+		Skills: []nano.Skill{{ID: "slash", Damage: 3}},
+	}
+	engine, err := nano.NewGame(content, time.Millisecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	content.Maps[0].Blocked[0].X = 7
+	content.Skills[0].Damage = 99
+	first := engine.Content()
+	if first.Maps[0].Blocked[0].X != 2 || first.Skills[0].Damage != 3 {
+		t.Fatalf("engine content was mutated through constructor input: %#v", first)
+	}
+	first.Maps[0].Blocked[0].X = 6
+	first.Skills[0].Damage = 88
+	second := engine.Content()
+	if second.Maps[0].Blocked[0].X != 2 || second.Skills[0].Damage != 3 {
+		t.Fatalf("engine content was mutated through Content result: %#v", second)
+	}
+}

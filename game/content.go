@@ -1,15 +1,25 @@
 package game
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 )
 
 // Load 从 JSON 内容包解码并校验游戏规则定义。
 func Load(data []byte) (Content, error) {
 	var content Content
-	if err := json.Unmarshal(data, &content); err != nil {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&content); err != nil {
+		return Content{}, err
+	}
+	if err := decoder.Decode(&struct{}{}); err != io.EOF {
+		if err == nil {
+			return Content{}, errors.New("content JSON must contain one document")
+		}
 		return Content{}, err
 	}
 	if err := content.Validate(); err != nil {
@@ -32,7 +42,7 @@ func (c Content) Skill(id string) (Skill, bool) {
 func (c Content) Monster(id string) (Monster, bool) {
 	for _, monster := range c.Monsters {
 		if monster.ID == id {
-			return monster, true
+			return cloneMonster(monster), true
 		}
 	}
 	return Monster{}, false
@@ -42,7 +52,7 @@ func (c Content) Monster(id string) (Monster, bool) {
 func (c Content) Map(id string) (Map, bool) {
 	for _, definition := range c.Maps {
 		if definition.ID == id {
-			return definition, true
+			return cloneMap(definition), true
 		}
 	}
 	return Map{}, false
@@ -62,7 +72,7 @@ func (c Content) AI(id string) (AI, bool) {
 func (c Content) DropTable(id string) (DropTable, bool) {
 	for _, table := range c.DropTables {
 		if table.ID == id {
-			return table, true
+			return cloneDropTable(table), true
 		}
 	}
 	return DropTable{}, false
@@ -72,7 +82,7 @@ func (c Content) DropTable(id string) (DropTable, bool) {
 func (c Content) Instance(id string) (Instance, bool) {
 	for _, instance := range c.Instances {
 		if instance.ID == id {
-			return instance, true
+			return cloneInstance(instance), true
 		}
 	}
 	return Instance{}, false
@@ -88,6 +98,57 @@ type Content struct {
 	AIs        []AI           `json:"ais"`
 	Instances  []Instance     `json:"instances"`
 	Player     PlayerDefaults `json:"player"`
+}
+
+// Clone 返回与原内容包完全隔离的深拷贝。
+// 框架持有长期内容状态时必须使用此值，避免调用方修改共享切片破坏已校验规则。
+func (c Content) Clone() Content {
+	cloned := Content{
+		Maps:       append([]Map(nil), c.Maps...),
+		Monsters:   append([]Monster(nil), c.Monsters...),
+		Skills:     append([]Skill(nil), c.Skills...),
+		DropTables: append([]DropTable(nil), c.DropTables...),
+		AIs:        append([]AI(nil), c.AIs...),
+		Instances:  append([]Instance(nil), c.Instances...),
+		Player:     c.Player,
+	}
+	for index := range cloned.Maps {
+		cloned.Maps[index] = cloneMap(cloned.Maps[index])
+	}
+	for index := range cloned.Monsters {
+		cloned.Monsters[index] = cloneMonster(cloned.Monsters[index])
+	}
+	for index := range cloned.DropTables {
+		cloned.DropTables[index] = cloneDropTable(cloned.DropTables[index])
+	}
+	for index := range cloned.Instances {
+		cloned.Instances[index] = cloneInstance(cloned.Instances[index])
+	}
+	cloned.Player.Skills = append([]string(nil), c.Player.Skills...)
+	return cloned
+}
+
+func cloneMap(definition Map) Map {
+	definition.Blocked = append([]Point(nil), definition.Blocked...)
+	return definition
+}
+
+func cloneMonster(definition Monster) Monster {
+	definition.Skills = append([]string(nil), definition.Skills...)
+	return definition
+}
+
+func cloneDropTable(table DropTable) DropTable {
+	table.Entries = append([]DropEntry(nil), table.Entries...)
+	return table
+}
+
+func cloneInstance(instance Instance) Instance {
+	instance.Waves = append([]Wave(nil), instance.Waves...)
+	for index := range instance.Waves {
+		instance.Waves[index].MonsterIDs = append([]string(nil), instance.Waves[index].MonsterIDs...)
+	}
+	return instance
 }
 
 // Map 描述可被 world 实例化的地图定义。

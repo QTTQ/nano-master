@@ -48,6 +48,25 @@ func TestInstanceManagerSharesRunAndEnforcesCapacity(t *testing.T) {
 	}
 }
 
+func TestInstanceManagerOwnsImmutableContentCopy(t *testing.T) {
+	content := game.Content{
+		Maps:      []game.Map{{ID: "cave", Width: 8, Height: 8}},
+		Monsters:  []game.Monster{{ID: "slime", MaxHP: 7}},
+		Instances: []game.Instance{{ID: "cave-run", MapID: "cave", MaxPlayers: 2, Waves: []game.Wave{{MonsterIDs: []string{"slime"}}}}},
+	}
+	manager := world.NewInstanceManager(content, time.Millisecond)
+	content.Monsters[0].MaxHP = 99
+	content.Instances[0].Waves[0].MonsterIDs[0] = "missing"
+	run, _, err := manager.Join(context.Background(), "party", "cave-run", "hero")
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor := run.Scene().Actor("cave-run:wave-1:slime:1")
+	if actor == nil || actor.MaxHealth() != 7 {
+		t.Fatalf("instance content was mutated after manager creation: %#v", actor)
+	}
+}
+
 func TestNewInstanceSceneFromContentCreatesFirstWave(t *testing.T) {
 	content := game.Content{
 		Maps:      []game.Map{{ID: "cave", Width: 8, Height: 8}},

@@ -33,6 +33,41 @@ func TestLoadDecodesAndValidatesContent(t *testing.T) {
 	}
 }
 
+func TestLoadRejectsUnknownJSONFields(t *testing.T) {
+	_, err := Load([]byte(`{"maps":[{"id":"field","width":8,"height":8,"spawn":{"x":1,"y":1},"walkable":true}]}`))
+	if err == nil {
+		t.Fatal("unknown content field was silently accepted")
+	}
+}
+
+func TestContentCloneAndQueriesDoNotShareNestedSlices(t *testing.T) {
+	content := Content{
+		Maps:       []Map{{ID: "field", Blocked: []Point{{X: 2, Y: 3}}}},
+		Monsters:   []Monster{{ID: "slime", Skills: []string{"bite"}}},
+		DropTables: []DropTable{{ID: "slime-drop", Entries: []DropEntry{{ItemID: "coin", Weight: 1}}}},
+		Instances:  []Instance{{ID: "cave", Waves: []Wave{{MonsterIDs: []string{"slime"}}}}},
+		Player:     PlayerDefaults{Skills: []string{"slash"}},
+	}
+	cloned := content.Clone()
+	cloned.Maps[0].Blocked[0].X = 99
+	cloned.Monsters[0].Skills[0] = "changed"
+	cloned.DropTables[0].Entries[0].ItemID = "changed"
+	cloned.Instances[0].Waves[0].MonsterIDs[0] = "changed"
+	cloned.Player.Skills[0] = "changed"
+	if content.Maps[0].Blocked[0].X != 2 || content.Monsters[0].Skills[0] != "bite" ||
+		content.DropTables[0].Entries[0].ItemID != "coin" || content.Instances[0].Waves[0].MonsterIDs[0] != "slime" ||
+		content.Player.Skills[0] != "slash" {
+		t.Fatalf("content clone polluted source: %#v", content)
+	}
+	table, _ := content.DropTable("slime-drop")
+	table.Entries[0].ItemID = "query-changed"
+	instance, _ := content.Instance("cave")
+	instance.Waves[0].MonsterIDs[0] = "query-changed"
+	if content.DropTables[0].Entries[0].ItemID != "coin" || content.Instances[0].Waves[0].MonsterIDs[0] != "slime" {
+		t.Fatal("content query returned shared nested slices")
+	}
+}
+
 func TestContentValidateRequiresPositiveMonsterHealth(t *testing.T) {
 	if err := (Content{Monsters: []Monster{{ID: "slime"}}}).Validate(); err == nil {
 		t.Fatal("expected missing monster health to be rejected")

@@ -18,7 +18,7 @@ type ConfiguredDropDriver struct {
 
 // NewConfiguredDropDriver 创建配置化死亡掉落驱动器。
 func NewConfiguredDropDriver(content game.Content, roller DropRoller, handler ConfiguredDropHandler) *ConfiguredDropDriver {
-	return &ConfiguredDropDriver{content: content, roll: roller, handle: handler}
+	return &ConfiguredDropDriver{content: content.Clone(), roll: roller, handle: handler}
 }
 
 // Tick 消费当前 Tick 已产生的死亡事件，每个版本只处理一次。

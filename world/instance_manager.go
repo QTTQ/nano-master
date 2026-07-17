@@ -36,7 +36,7 @@ type InstanceManager struct {
 
 // NewInstanceManager 创建内存副本管理器。
 func NewInstanceManager(content game.Content, interval time.Duration) *InstanceManager {
-	return &InstanceManager{content: content, interval: interval, runs: map[string]*managedInstance{}}
+	return &InstanceManager{content: content.Clone(), interval: interval, runs: map[string]*managedInstance{}}
 }
 
 // Join 原子加入或创建队伍副本；created 表示本次创建了新的运行对象。

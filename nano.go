@@ -20,6 +20,7 @@ const (
 type (
 	Content           = game.Content
 	Map               = game.Map
+	Point             = game.Point
 	MonsterDefinition = game.Monster
 	Skill             = game.Skill
 	AI                = game.AI

@@ -146,11 +146,12 @@ godot --headless --path examples/demo/godot --quit-after 5
 - 快照驱动掉落新增、更新和删除，取消未确认的乐观删除。
 - 增加真实 Godot 无网络掉落纠偏自测，覆盖幽灵节点、位置更新和拾取确认。
 
-### M18 严格且不可变的内容包：进行中
+### M18 严格且不可变的内容包：完成
 
 - 拒绝未知 JSON 字段，深拷贝内容切片，保护启动校验结果。
+- Engine、InstanceManager、InstanceRun、掉落驱动和内容查询均不暴露共享嵌套切片。
 
-### M19 可选 App 并发生命周期：待开始
+### M19 可选 App 并发生命周期：进行中
 
 - 零值 App 并发 Runtime、Start、Stop、Done 无竞态。
 

@@ -35,14 +35,15 @@ func NewInstanceRunFromContent(content game.Content, instanceID string, interval
 }
 
 func newInstanceRunFromContentWithSceneID(content game.Content, instanceID, sceneID string, interval time.Duration) (*InstanceRun, error) {
-	if err := content.Validate(); err != nil {
+	ownedContent := content.Clone()
+	if err := ownedContent.Validate(); err != nil {
 		return nil, err
 	}
-	instance, ok := content.Instance(instanceID)
+	instance, ok := ownedContent.Instance(instanceID)
 	if !ok {
 		return nil, errors.New("instance content not found")
 	}
-	mapDefinition, ok := content.Map(instance.MapID)
+	mapDefinition, ok := ownedContent.Map(instance.MapID)
 	if !ok {
 		return nil, errors.New("instance map content not found")
 	}
@@ -50,7 +51,7 @@ func newInstanceRunFromContentWithSceneID(content game.Content, instanceID, scen
 	if err != nil {
 		return nil, err
 	}
-	run := &InstanceRun{content: content, definition: instance, scene: scene}
+	run := &InstanceRun{content: ownedContent, definition: instance, scene: scene}
 	if err := run.spawnWaveLocked(0); err != nil {
 		return nil, err
 	}

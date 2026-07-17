@@ -56,9 +56,9 @@
 
 **Files:** `game/content.go`、`engine.go`、`world/instance_manager.go` 及测试。
 
-- [ ] 失败测试：未知 JSON 字段报错，外部修改原始 Content 不影响 Engine/InstanceManager。
-- [ ] 严格 Decoder 与深拷贝实现。
-- [ ] 运行 game、root、world 测试并提交。
+- [x] 失败测试：未知 JSON 字段报错，外部修改原始 Content 不影响 Engine/InstanceManager。
+- [x] 严格 Decoder 与深拷贝实现。
+- [x] 运行 game、root、world 测试并提交。
 
 ### Task 7: M19 App 生命周期
 
