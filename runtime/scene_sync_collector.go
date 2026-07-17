@@ -269,15 +269,6 @@ func (c *sceneSyncCollector) setFrameVersion(frameVersion uint64) {
 	c.frameVersion = frameVersion
 }
 
-func (c *sceneSyncCollector) forcePressure(pressure SceneSyncPressure) {
-	if c == nil {
-		return
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.forcedPressure = pressure
-}
-
 func normalizeSceneSyncConfig(config SceneSyncConfig) SceneSyncConfig {
 	if config.ProtocolVersion <= 0 {
 		config.ProtocolVersion = 1

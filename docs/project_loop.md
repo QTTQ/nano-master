@@ -182,6 +182,14 @@ godot --headless --path examples/demo/godot --quit-after 5
 - 私有蓝图存储和同步收集器不再暴露无意义的大写方法。
 - 示例连接、Driver、Picker 和 Runtime 仓储适配器的接口实现均有中文说明。
 
+### M22 静态无用代码与依赖整理：完成
+
+- 删除 2 个没有调用方的私有 Runtime 方法，保留对外 API 和驱动入口。
+- staticcheck 告警从 23 个收口到 0，切片复制继续保留独立底层数组。
+- `websocket` 恢复为直接依赖，`go mod tidy -diff` 无差异。
+- 修复副本重置与导航 Tick 交错时，旧 MoveTo 快照可能重新插回任务表的逻辑竞态。
+- 每次自动寻路使用独立任务代次，取消、切图和重置后的旧 Tick 不能复活或误删新任务。
+
 ## 非目标
 
 - 多数据中心和超大规模集群治理。

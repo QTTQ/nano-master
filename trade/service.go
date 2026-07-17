@@ -547,12 +547,8 @@ func cloneOffer(offer Offer) Offer {
 		Items:      make([]inventory.ItemStack, 0, len(offer.Items)),
 		Currencies: make([]economy.Currency, 0, len(offer.Currencies)),
 	}
-	for _, item := range offer.Items {
-		out.Items = append(out.Items, item)
-	}
-	for _, currency := range offer.Currencies {
-		out.Currencies = append(out.Currencies, currency)
-	}
+	out.Items = append(out.Items, offer.Items...)
+	out.Currencies = append(out.Currencies, offer.Currencies...)
 	return out
 }
 

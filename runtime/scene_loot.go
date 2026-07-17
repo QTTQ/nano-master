@@ -212,12 +212,8 @@ func cloneRuntimeReward(reward economy.Reward) economy.Reward {
 		Currencies: make([]economy.Currency, 0, len(reward.Currencies)),
 		Items:      make([]inventory.ItemStack, 0, len(reward.Items)),
 	}
-	for _, currency := range reward.Currencies {
-		out.Currencies = append(out.Currencies, currency)
-	}
-	for _, item := range reward.Items {
-		out.Items = append(out.Items, item)
-	}
+	out.Currencies = append(out.Currencies, reward.Currencies...)
+	out.Items = append(out.Items, reward.Items...)
 	return out
 }
 

@@ -22,9 +22,7 @@ type inventoryVersionedStubRepository struct {
 func (r *inventoryStubRepository) Snapshot(playerID string) ([]inventory.ItemStack, error) {
 	stacks := r.snapshots[playerID]
 	out := make([]inventory.ItemStack, 0, len(stacks))
-	for _, stack := range stacks {
-		out = append(out, stack)
-	}
+	out = append(out, stacks...)
 	return out, nil
 }
 
@@ -33,35 +31,27 @@ func (r *inventoryStubRepository) SaveSnapshot(playerID string, snapshot []inven
 		r.saved = map[string][]inventory.ItemStack{}
 	}
 	out := make([]inventory.ItemStack, 0, len(snapshot))
-	for _, stack := range snapshot {
-		out = append(out, stack)
-	}
+	out = append(out, snapshot...)
 	r.saved[playerID] = out
 	return nil
 }
 
 func (r *inventoryVersionedStubRepository) Snapshot(playerID string) ([]inventory.ItemStack, error) {
 	out := make([]inventory.ItemStack, 0, len(r.snapshot))
-	for _, stack := range r.snapshot {
-		out = append(out, stack)
-	}
+	out = append(out, r.snapshot...)
 	return out, nil
 }
 
 func (r *inventoryVersionedStubRepository) SaveSnapshot(playerID string, snapshot []inventory.ItemStack) error {
 	out := make([]inventory.ItemStack, 0, len(snapshot))
-	for _, stack := range snapshot {
-		out = append(out, stack)
-	}
+	out = append(out, snapshot...)
 	r.savedSnapshot = out
 	return nil
 }
 
 func (r *inventoryVersionedStubRepository) SnapshotVersion(playerID string) ([]inventory.ItemStack, uint64, error) {
 	out := make([]inventory.ItemStack, 0, len(r.snapshot))
-	for _, stack := range r.snapshot {
-		out = append(out, stack)
-	}
+	out = append(out, r.snapshot...)
 	return out, r.version, nil
 }
 
@@ -71,9 +61,7 @@ func (r *inventoryVersionedStubRepository) SaveSnapshotVersioned(playerID string
 		return r.version, inventory.ErrInventoryVersionConflict
 	}
 	out := make([]inventory.ItemStack, 0, len(snapshot))
-	for _, stack := range snapshot {
-		out = append(out, stack)
-	}
+	out = append(out, snapshot...)
 	r.savedSnapshot = out
 	r.version++
 	return r.version, nil

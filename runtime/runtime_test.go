@@ -17457,7 +17457,6 @@ func TestRuntimeMatchmakeWithConfirmationWaitsForAllPlayers(t *testing.T) {
 	}
 
 	beforeA = len(connA.Outbox())
-	beforeB = len(connB.Outbox())
 	confirmedInstance, ready, err := r.ConfirmMatchEntry("matchmaking-confirm-a", instance.ID)
 	if err != nil {
 		t.Fatalf("confirm player a: %v", err)

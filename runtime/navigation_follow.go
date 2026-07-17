@@ -8,6 +8,7 @@ import (
 )
 
 type moveTask struct {
+	ID       uint64
 	PlayerID string
 	ZoneID   string
 	SceneID  string
@@ -99,6 +100,7 @@ func (r *Runtime) rebuildMoveTask(scene *world.Scene, task moveTask) (moveTask, 
 	if err != nil {
 		return moveTask{}, false
 	}
+	rebuilt.ID = task.ID
 	return rebuilt, true
 }
 
@@ -131,7 +133,26 @@ func taskNeedsReroute(scene *world.Scene, task moveTask, currentX, currentY int)
 func (r *Runtime) setMoveTask(task moveTask) {
 	r.moveTaskMu.Lock()
 	defer r.moveTaskMu.Unlock()
+	if task.ID == 0 {
+		r.nextMoveTaskID++
+		task.ID = r.nextMoveTaskID
+	}
 	r.moveTasks[task.PlayerID] = task
+}
+
+// replaceMoveTaskIfCurrent 只允许驱动更新自己抓取的同一代任务。
+// 玩家取消、切图或副本重置后，旧快照即使继续运行也不能把已经删除的路径重新写回任务表。
+func (r *Runtime) replaceMoveTaskIfCurrent(expected moveTask, updated moveTask) bool {
+	r.moveTaskMu.Lock()
+	defer r.moveTaskMu.Unlock()
+
+	current, ok := r.moveTasks[expected.PlayerID]
+	if !ok || current.ID != expected.ID {
+		return false
+	}
+	updated.ID = expected.ID
+	r.moveTasks[expected.PlayerID] = updated
+	return true
 }
 
 func (r *Runtime) clearMoveTask(playerID string) {
@@ -143,6 +164,19 @@ func (r *Runtime) clearMoveTask(playerID string) {
 	delete(r.moveTasks, playerID)
 }
 
+// clearMoveTaskIfCurrent 只清理驱动当前持有的同一代任务，避免旧 Tick 误删玩家刚刚提交的新路径。
+func (r *Runtime) clearMoveTaskIfCurrent(task moveTask) {
+	if task.PlayerID == "" {
+		return
+	}
+	r.moveTaskMu.Lock()
+	defer r.moveTaskMu.Unlock()
+	current, ok := r.moveTasks[task.PlayerID]
+	if ok && current.ID == task.ID {
+		delete(r.moveTasks, task.PlayerID)
+	}
+}
+
 func (r *Runtime) moveTaskForPlayer(playerID string) (moveTask, bool) {
 	r.moveTaskMu.Lock()
 	defer r.moveTaskMu.Unlock()
@@ -150,14 +184,21 @@ func (r *Runtime) moveTaskForPlayer(playerID string) (moveTask, bool) {
 	return task, ok
 }
 
-// moveTaskStillCurrent 用来确认当前推进的任务快照仍然是玩家的有效权威任务。
-// 这样即使副本重置、切图或人工取消发生在 driver 已经抓到旧快照之后，也不会再把过期移动命令继续塞回场景队列。
-func (r *Runtime) moveTaskStillCurrent(task moveTask) bool {
-	current, ok := r.moveTaskForPlayer(task.PlayerID)
+// enqueueMoveTaskStepIfCurrent 在同一临界区内确认任务有效并压入下一步移动命令。
+// 副本重置会先删除任务再清理场景队列；这里不能把“确认”和“入队”拆开，否则旧驱动可能在清理完成后补入过期命令。
+func (r *Runtime) enqueueMoveTaskStepIfCurrent(scene *world.Scene, task moveTask, move world.MoveCommand) bool {
+	if scene == nil {
+		return false
+	}
+	r.moveTaskMu.Lock()
+	defer r.moveTaskMu.Unlock()
+
+	current, ok := r.moveTasks[task.PlayerID]
 	if !ok {
 		return false
 	}
-	if current.PlayerID != task.PlayerID ||
+	if current.ID != task.ID ||
+		current.PlayerID != task.PlayerID ||
 		current.ZoneID != task.ZoneID ||
 		current.SceneID != task.SceneID ||
 		current.Target != task.Target ||
@@ -170,7 +211,7 @@ func (r *Runtime) moveTaskStillCurrent(task moveTask) bool {
 			return false
 		}
 	}
-	return true
+	return scene.EnqueueCommand(task.PlayerID, move) == nil
 }
 
 func (r *Runtime) ensureNavigationDriver(zoneID, sceneID string, scene *world.Scene) {
@@ -216,48 +257,49 @@ func (r *Runtime) moveTasksForScene(zoneID, sceneID string) []moveTask {
 func (r *Runtime) advanceMoveTask(scene *world.Scene, task moveTask) {
 	actor := scene.Actor(task.PlayerID)
 	if actor == nil || !actor.Alive() {
-		r.clearMoveTask(task.PlayerID)
+		r.clearMoveTaskIfCurrent(task)
 		return
 	}
 	if task.Index >= len(task.Path) {
-		r.clearMoveTask(task.PlayerID)
+		r.clearMoveTaskIfCurrent(task)
 		return
 	}
 
 	currentX, currentY := actor.Position()
 	if currentX == task.Target.X && currentY == task.Target.Y {
-		r.clearMoveTask(task.PlayerID)
+		r.clearMoveTaskIfCurrent(task)
 		return
 	}
 	if currentX == task.Path[task.Index].X && currentY == task.Path[task.Index].Y {
+		expected := task
 		task.Index++
 		if task.Index >= len(task.Path) {
-			r.clearMoveTask(task.PlayerID)
+			r.clearMoveTaskIfCurrent(expected)
 			return
 		}
-		r.setMoveTask(task)
+		if !r.replaceMoveTaskIfCurrent(expected, task) {
+			return
+		}
 	}
 	if taskNeedsReroute(scene, task, currentX, currentY) {
 		rebuilt, ok := r.rebuildMoveTask(scene, task)
 		if !ok {
-			r.clearMoveTask(task.PlayerID)
+			r.clearMoveTaskIfCurrent(task)
+			return
+		}
+		if !r.replaceMoveTaskIfCurrent(task, rebuilt) {
 			return
 		}
 		task = rebuilt
-		r.setMoveTask(task)
 	}
 
 	next := task.Path[task.Index]
 	dx, dy, ok := nextMoveStep(currentX, currentY, next)
 	if !ok {
-		r.clearMoveTask(task.PlayerID)
+		r.clearMoveTaskIfCurrent(task)
 		return
 	}
-	if !r.moveTaskStillCurrent(task) {
-		return
-	}
-
-	_ = scene.EnqueueCommand(task.PlayerID, world.MoveCommand{DX: dx, DY: dy})
+	r.enqueueMoveTaskStepIfCurrent(scene, task, world.MoveCommand{DX: dx, DY: dy})
 }
 
 func (r *Runtime) handleNavigationSceneEvent(_ string, _ string, event world.Event) {

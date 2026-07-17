@@ -112,6 +112,7 @@ type Runtime struct {
 	heartbeats                     sync.Map
 	moveTaskMu                     sync.Mutex
 	moveTasks                      map[string]moveTask
+	nextMoveTaskID                 uint64
 	pendingMatchConfirmMu          sync.Mutex
 	pendingMatchConfirmations      map[string]*pendingMatchConfirmation
 	syncCursorMu                   sync.Mutex

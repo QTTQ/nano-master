@@ -578,12 +578,6 @@ func (r *Runtime) recordCombatStateTransition(playerID, zoneID, sceneID string, 
 	r.broadcastCombatStateTransition(zoneID, sceneID, transition)
 }
 
-// recordCombatStateObservation 记录一条“阶段名未变，但恢复语义已发生切换”的结构化观测。
-// 这类观测主要用于复活保护期结束这类边界场景，方便快照、重连和 GM 排障直接看到最新恢复节点。
-func (r *Runtime) recordCombatStateObservation(playerID, zoneID, sceneID string, stage CombatStage, reason string) {
-	r.recordCombatStateObservationWithContext(playerID, zoneID, sceneID, stage, reason, "", "", "", "", nil)
-}
-
 // recordCombatStateObservationWithContext 记录一条附带恢复原因与动作上下文的结构化战斗观测。
 // 它专门给“阶段名未变，但恢复语义或触发动作已经改变”的场景补充恢复原因、动作来源、目标和技能信息。
 func (r *Runtime) recordCombatStateObservationWithContext(playerID, zoneID, sceneID string, stage CombatStage, reason string, recoveryReason CombatRecoveryReason, actionSource, targetID, skillID string, resultTags []world.CombatTag) {

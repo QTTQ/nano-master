@@ -18,9 +18,7 @@ type mailStubRepository struct {
 func (r *mailStubRepository) Inbox(playerID string) ([]mail.Message, error) {
 	inbox := r.inboxes[playerID]
 	out := make([]mail.Message, 0, len(inbox))
-	for _, msg := range inbox {
-		out = append(out, msg)
-	}
+	out = append(out, inbox...)
 	return out, nil
 }
 
@@ -29,26 +27,20 @@ func (r *mailStubRepository) SaveInbox(playerID string, inbox []mail.Message) er
 		r.saved = map[string][]mail.Message{}
 	}
 	out := make([]mail.Message, 0, len(inbox))
-	for _, msg := range inbox {
-		out = append(out, msg)
-	}
+	out = append(out, inbox...)
 	r.saved[playerID] = out
 	return nil
 }
 
 func (r *mailStubRepository) LoadTemplates() ([]mail.Template, error) {
 	out := make([]mail.Template, 0, len(r.templates))
-	for _, template := range r.templates {
-		out = append(out, template)
-	}
+	out = append(out, r.templates...)
 	return out, nil
 }
 
 func (r *mailStubRepository) SaveTemplates(templates []mail.Template) error {
 	out := make([]mail.Template, 0, len(templates))
-	for _, template := range templates {
-		out = append(out, template)
-	}
+	out = append(out, templates...)
 	r.savedTemplates = out
 	return nil
 }

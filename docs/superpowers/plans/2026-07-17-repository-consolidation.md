@@ -36,11 +36,12 @@
 
 **Files:** `runtime/`、`godot/codec.go`、`loot/`、`mail/`、`trade/`、`storage/`、`go.mod`、`go.sum`。
 
-- [ ] 以当前 staticcheck 输出作为失败验收：2 个 U1000、1 个 SA4006、2 个 ST1005 和复制循环告警。
-- [ ] 删除两个私有未使用实现，修复错误字符串与无效测试变量。
-- [ ] 用切片复制替代无意义逐项 append 循环，保持深拷贝语义。
-- [ ] 运行 `go mod tidy`，确认 `go mod tidy -diff` 无输出。
-- [ ] 运行 staticcheck、test/race/vet 并提交。
+- [x] 以当前 staticcheck 输出作为失败验收：2 个 U1000、1 个 SA4006 和复制循环告警；ST1005 已在 M21 收口。
+- [x] 删除两个私有未使用实现，修复无效测试变量。
+- [x] 用切片复制替代无意义逐项 append 循环，保持深拷贝语义。
+- [x] 运行 `go mod tidy`，确认 `go mod tidy -diff` 无输出。
+- [x] 修复 race 验收发现的旧 MoveTo 任务在副本重置后复活问题。
+- [x] 运行 staticcheck、test/race/vet 并提交。
 
 ### Task 4: M23 主路径模块复审
 

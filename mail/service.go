@@ -632,8 +632,6 @@ func matchesInboxQuery(msg Message, query InboxQuery, now time.Time) bool {
 
 func cloneStacks(stacks []inventory.ItemStack) []inventory.ItemStack {
 	out := make([]inventory.ItemStack, 0, len(stacks))
-	for _, stack := range stacks {
-		out = append(out, stack)
-	}
+	out = append(out, stacks...)
 	return out
 }

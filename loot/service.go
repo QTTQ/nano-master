@@ -438,18 +438,10 @@ func cloneConditions(conditions Conditions) Conditions {
 		MaxStage:           conditions.MaxStage,
 		FirstClearOnly:     conditions.FirstClearOnly,
 	}
-	for _, sourceType := range conditions.SourceTypes {
-		out.SourceTypes = append(out.SourceTypes, sourceType)
-	}
-	for _, sourceID := range conditions.SourceIDs {
-		out.SourceIDs = append(out.SourceIDs, sourceID)
-	}
-	for _, combatContext := range conditions.CombatContexts {
-		out.CombatContexts = append(out.CombatContexts, combatContext)
-	}
-	for _, combatTag := range conditions.RequiredCombatTags {
-		out.RequiredCombatTags = append(out.RequiredCombatTags, combatTag)
-	}
+	out.SourceTypes = append(out.SourceTypes, conditions.SourceTypes...)
+	out.SourceIDs = append(out.SourceIDs, conditions.SourceIDs...)
+	out.CombatContexts = append(out.CombatContexts, conditions.CombatContexts...)
+	out.RequiredCombatTags = append(out.RequiredCombatTags, conditions.RequiredCombatTags...)
 	for key, value := range conditions.Tags {
 		out.Tags[key] = value
 	}
@@ -486,12 +478,8 @@ func cloneReward(reward economy.Reward) economy.Reward {
 		Currencies: make([]economy.Currency, 0, len(reward.Currencies)),
 		Items:      make([]inventory.ItemStack, 0, len(reward.Items)),
 	}
-	for _, currency := range reward.Currencies {
-		out.Currencies = append(out.Currencies, currency)
-	}
-	for _, item := range reward.Items {
-		out.Items = append(out.Items, item)
-	}
+	out.Currencies = append(out.Currencies, reward.Currencies...)
+	out.Items = append(out.Items, reward.Items...)
 	return out
 }
 
