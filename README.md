@@ -7,6 +7,7 @@ Nano 是一个以 Godot 为主要客户端、以 Go 执行权威模拟的轻量�
 ## 从这里开始
 
 - 第一次运行项目：[10 分钟快速开始](./docs/quick_start.md)
+- 不安装 Godot，直接运行浏览器版本：[Web MMO Demo](./examples/demo/webmmo/README.md)
 - 接入自己的 Godot 客户端：[Godot 客户端接入](./docs/godot_client.md)
 - 开发地图、怪物、技能、AI、掉落和副本：[使用 Nano 开发游戏](./docs/game_development.md)
 - 全部文档导航：[Nano 文档](./docs/README.md)

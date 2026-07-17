@@ -2,6 +2,11 @@
 
 本页先让你看到一个可以登录、移动、打怪、掉落、组队和进副本的 Godot 游戏，再说明怎样在自己的 Go 项目中创建 Nano 引擎。
 
+仓库提供两个 Demo：
+
+- `examples/demo/godot`：主 Demo，验证 Godot 协议、预测、AOI 和小型多人游戏流程。
+- `examples/demo/webmmo`：浏览器 Demo，验证 Runtime、背包、邮件、经济、技能、任务、成就和副本服务。
+
 ## 1. 准备环境
 
 - Go 版本以仓库 `go.mod` 为准。
@@ -50,6 +55,28 @@ godot --path examples/demo/godot
 - `R`：副本完成后返回大地图。
 
 这个 Demo 已覆盖：登录、AOI、权威移动、本地预测、技能、怪物死亡、掉落、背包、组队、副本和断线重连。
+
+### 只想先看 Web 版
+
+Web Demo 不需要安装 Godot：
+
+```bash
+go run ./examples/demo/webmmo
+```
+
+默认访问：
+
+```text
+http://127.0.0.1:8080
+```
+
+如果 8080 已被占用，程序会自动选择其他端口，按终端打印的地址打开浏览器。也可以指定端口：
+
+```bash
+DEMO_ADDR=:9090 go run ./examples/demo/webmmo
+```
+
+Web 版可以体验权威寻路、怪物追击、普攻和技能、背包、邮件、经济、任务、成就、广播、副本失败重置和运行时诊断。详细操作见 [Web MMO Demo 说明](../examples/demo/webmmo/README.md)。
 
 ## 3. 启动两个玩家
 
