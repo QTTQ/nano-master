@@ -21,6 +21,14 @@ func NewConfiguredDropDriver(content game.Content, roller DropRoller, handler Co
 	return &ConfiguredDropDriver{content: content.Clone(), roll: roller, handle: handler}
 }
 
+func (d *ConfiguredDropDriver) initializeDriver(scene *Scene) {
+	if d == nil || scene == nil {
+		return
+	}
+	// 驱动从注册时刻开始消费，不能把事件窗口中的历史死亡补发给后来加入的会话。
+	d.cursor = scene.version.Load()
+}
+
 // Tick 消费当前 Tick 已产生的死亡事件，每个版本只处理一次。
 func (d *ConfiguredDropDriver) Tick(scene *Scene) {
 	if d == nil || scene == nil || d.roll == nil || d.handle == nil {

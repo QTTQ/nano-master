@@ -28,6 +28,10 @@ type Driver interface {
 	Tick(*Scene)
 }
 
+type driverInitializer interface {
+	initializeDriver(*Scene)
+}
+
 // Scene 表示 MMO 中的一个独立仿真单元。
 // 它负责维护场景内 Actor、消费命令队列，并对外发出场景事件。
 type Scene struct {
@@ -215,6 +219,9 @@ func (s *Scene) Start(ctx context.Context) error {
 func (s *Scene) AddDriver(driver Driver) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if initializer, ok := driver.(driverInitializer); ok {
+		initializer.initializeDriver(s)
+	}
 	s.drivers = append(s.drivers, driver)
 }
 

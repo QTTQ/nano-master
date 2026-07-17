@@ -45,3 +45,34 @@ func TestConfiguredDropDriverEmitsDropWhenConfiguredMonsterDies(t *testing.T) {
 		t.Fatal("configured death did not emit drop")
 	}
 }
+
+func TestConfiguredDropDriverDoesNotReplayDeathsBeforeRegistration(t *testing.T) {
+	content := game.Content{
+		Monsters:   []game.Monster{{ID: "slime", MaxHP: 1, DropTableID: "slime-drop"}},
+		DropTables: []game.DropTable{{ID: "slime-drop", Entries: []game.DropEntry{{ItemID: "coin", Weight: 1}}}},
+	}
+	scene := world.NewScene("field", time.Millisecond)
+	scene.Enter(world.PlayerEntity("hero"))
+	scene.Enter(world.NewMonster("slime", 0, 0, 1))
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := scene.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := scene.EnqueueAttack("hero", world.AttackCommand{TargetID: "slime", Damage: 1}); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(time.Second)
+	for scene.Actor("slime").Alive() && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	drops := make(chan game.DropEntry, 1)
+	scene.AddDriver(world.NewConfiguredDropDriver(content, func(int) int { return 0 }, func(_ world.ActorDiedEvent, drop game.DropEntry) {
+		drops <- drop
+	}))
+	select {
+	case drop := <-drops:
+		t.Fatalf("driver replayed a death from before registration: %#v", drop)
+	case <-time.After(20 * time.Millisecond):
+	}
+}

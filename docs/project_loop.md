@@ -125,6 +125,7 @@ godot --headless --path examples/demo/godot --quit-after 5
 - 死亡事件驱动一次性掉落，禁止攻击尸体重复刷取。
 - 副本运行 ID 与内容模板 ID 分离，按真实怪物模板解析掉落。
 - 死亡事件携带模板 ID 和死亡位置，Demo 使用唯一掉落 ID。
+- 掉落驱动从注册版本开始消费，不向后来登录的玩家补发历史死亡掉落。
 
 ### M14 跨场景玩家战斗状态：完成
 
@@ -140,6 +141,7 @@ godot --headless --path examples/demo/godot --quit-after 5
 
 - WebSocket 活动连接回收与可重启服务；TCP handler 返回后关闭连接。
 - Stop 等待网络处理协程退出，并支持上下文超时。
+- 手动停止释放启动周期监听协程，超时停止保持关闭态直到处理器真正退出。
 
 ### M17 Godot 掉落权威纠偏：完成
 

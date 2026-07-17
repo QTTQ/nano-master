@@ -2,6 +2,7 @@ package transport
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/http"
 	"testing"
@@ -66,6 +67,62 @@ func TestWSServerCanRestartAfterStop(t *testing.T) {
 		if err := server.Stop(context.Background()); err != nil {
 			t.Fatalf("stop cycle %d: %v", cycle, err)
 		}
+	}
+}
+
+func TestWSServerManualStopCompletesStartCycle(t *testing.T) {
+	server := NewWSServer(unusedTCPAddress(t), "/ws", nil)
+	if err := server.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	server.mu.Lock()
+	cycleDone := server.cycleDone
+	server.mu.Unlock()
+	if cycleDone == nil {
+		t.Fatal("start cycle signal was not created")
+	}
+	if err := server.Stop(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-cycleDone:
+	case <-time.After(time.Second):
+		t.Fatal("manual Stop left the Start context watcher running")
+	}
+}
+
+func TestWSServerStopTimeoutKeepsLifecycleClosedUntilHandlerExits(t *testing.T) {
+	address := unusedTCPAddress(t)
+	handlerStarted := make(chan struct{})
+	releaseHandler := make(chan struct{})
+	server := NewWSServer(address, "/ws", NewWebSocketHandler(func(context.Context, *websocket.Conn) {
+		close(handlerStarted)
+		<-releaseHandler
+	}))
+	if err := server.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	conn, _, err := websocket.Dial(context.Background(), "ws://"+address+"/ws", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.CloseNow()
+	<-handlerStarted
+	stopCtx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	if err := server.Stop(stopCtx); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("stop timeout error = %v", err)
+	}
+	server.mu.Lock()
+	stopping := server.stopping
+	listener := server.listener
+	server.mu.Unlock()
+	if !stopping || listener == nil {
+		t.Fatal("timed out server was exposed as restartable before handler exit")
+	}
+	close(releaseHandler)
+	if err := server.Stop(context.Background()); err != nil {
+		t.Fatal(err)
 	}
 }
 

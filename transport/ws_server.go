@@ -15,12 +15,13 @@ type WSServer struct {
 	addr string
 	mux  *http.ServeMux
 
-	mu       sync.Mutex
-	server   *http.Server
-	listener net.Listener
-	conns    map[net.Conn]struct{}
-	stopping bool
-	handlers sync.WaitGroup
+	mu        sync.Mutex
+	server    *http.Server
+	listener  net.Listener
+	conns     map[net.Conn]struct{}
+	stopping  bool
+	cycleDone chan struct{}
+	handlers  sync.WaitGroup
 }
 
 // NewWSServer 创建 WebSocket 服务。
@@ -67,14 +68,19 @@ func (s *WSServer) Start(ctx context.Context) error {
 	server := s.newHTTPServerLocked()
 	s.server = server
 	s.listener = listener
+	cycleDone := make(chan struct{})
+	s.cycleDone = cycleDone
 	s.mu.Unlock()
 
 	go s.serve(server, listener)
 	go func() {
-		<-ctx.Done()
-		stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		_ = s.stopListener(stopCtx, server, listener)
+		select {
+		case <-ctx.Done():
+			stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_ = s.stopListener(stopCtx, server, listener)
+		case <-cycleDone:
+		}
 	}()
 	return nil
 }
@@ -107,6 +113,7 @@ func (s *WSServer) serve(server *http.Server, listener net.Listener) error {
 	if s.server == server && s.listener == listener && !s.stopping {
 		s.server = nil
 		s.listener = nil
+		s.finishCycleLocked()
 	}
 	s.mu.Unlock()
 	return err
@@ -150,18 +157,30 @@ func (s *WSServer) stopListener(ctx context.Context, server *http.Server, listen
 	if waitErr := waitGroupContext(ctx, &s.handlers); err == nil {
 		err = waitErr
 	}
+	if err != nil {
+		return err
+	}
 
 	s.mu.Lock()
 	if s.server == server && s.listener == listener {
 		s.server = nil
 		s.listener = nil
 		s.stopping = false
+		s.finishCycleLocked()
 		for _, conn := range connections {
 			delete(s.conns, conn)
 		}
 	}
 	s.mu.Unlock()
 	return err
+}
+
+func (s *WSServer) finishCycleLocked() {
+	if s.cycleDone == nil {
+		return
+	}
+	close(s.cycleDone)
+	s.cycleDone = nil
 }
 
 // ListenAndServe 直接启动底层 HTTP 服务。

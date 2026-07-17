@@ -99,3 +99,24 @@ func TestTCPServerClosesConnectionWhenHandlerReturns(t *testing.T) {
 		t.Fatal("connection timed out instead of closing after handler returned")
 	}
 }
+
+func TestTCPServerManualStopCompletesStartCycle(t *testing.T) {
+	server := NewTCPServer("127.0.0.1:0", nil)
+	if err := server.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	server.mu.Lock()
+	cycleDone := server.cycleDone
+	server.mu.Unlock()
+	if cycleDone == nil {
+		t.Fatal("start cycle signal was not created")
+	}
+	if err := server.Stop(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-cycleDone:
+	case <-time.After(time.Second):
+		t.Fatal("manual Stop left the Start context watcher running")
+	}
+}

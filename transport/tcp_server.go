@@ -12,11 +12,12 @@ type TCPServer struct {
 	addr    string
 	handler func(net.Conn)
 
-	mu       sync.Mutex
-	listener net.Listener
-	conns    map[net.Conn]struct{}
-	stopping bool
-	handlers sync.WaitGroup
+	mu        sync.Mutex
+	listener  net.Listener
+	conns     map[net.Conn]struct{}
+	stopping  bool
+	cycleDone chan struct{}
+	handlers  sync.WaitGroup
 }
 
 // NewTCPServer 创建 TCP 服务。
@@ -45,12 +46,17 @@ func (s *TCPServer) Start(ctx context.Context) error {
 		return err
 	}
 	s.listener = listener
+	cycleDone := make(chan struct{})
+	s.cycleDone = cycleDone
 	s.mu.Unlock()
 
 	go s.accept(listener)
 	go func() {
-		<-ctx.Done()
-		_ = s.stopListener(context.Background(), listener)
+		select {
+		case <-ctx.Done():
+			_ = s.stopListener(context.Background(), listener)
+		case <-cycleDone:
+		}
 	}()
 	return nil
 }
@@ -138,8 +144,17 @@ func (s *TCPServer) stopListener(ctx context.Context, listener net.Listener) err
 		s.listener = nil
 	}
 	s.stopping = false
+	s.finishCycleLocked()
 	s.mu.Unlock()
 	return nil
+}
+
+func (s *TCPServer) finishCycleLocked() {
+	if s.cycleDone == nil {
+		return
+	}
+	close(s.cycleDone)
+	s.cycleDone = nil
 }
 
 func isClosedNetworkError(err error) bool {
