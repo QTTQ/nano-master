@@ -88,7 +88,7 @@ func TestGodotSessionLoginMoveAndSnapshot(t *testing.T) {
 	if len(snapshot.Drops) != 1 || snapshot.Drops[0].ItemID != "slime-gel" {
 		t.Fatalf("drops = %#v", snapshot.Drops)
 	}
-	pickup, _ := godot.Encode(godot.MessagePickup, godot.PickupCommand{PlayerID: "hero", Sequence: 3, DropID: "drop-1"})
+	pickup, _ := godot.Encode(godot.MessagePickup, godot.PickupCommand{PlayerID: "hero", Sequence: 3, DropID: snapshot.Drops[0].ID})
 	if err := conn.Write(ctx, websocket.MessageText, pickup); err != nil {
 		t.Fatal(err)
 	}
@@ -101,6 +101,20 @@ func TestGodotSessionLoginMoveAndSnapshot(t *testing.T) {
 	}
 	if len(snapshot.Drops) != 0 || snapshot.Inventory["slime-gel"] != 1 {
 		t.Fatalf("snapshot = %#v", snapshot)
+	}
+	repeatedSkill, _ := godot.Encode(godot.MessageSkill, godot.SkillCommand{PlayerID: "hero", Sequence: 4, TargetID: "slime", SkillID: "slash"})
+	if err := conn.Write(ctx, websocket.MessageText, repeatedSkill); err != nil {
+		t.Fatal(err)
+	}
+	_, data, err = conn.Read(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := godot.Decode(data, godot.MessageSnapshot, &snapshot); err != nil {
+		t.Fatal(err)
+	}
+	if len(snapshot.Drops) != 0 || snapshot.Inventory["slime-gel"] != 1 {
+		t.Fatalf("dead monster emitted another drop: %#v", snapshot)
 	}
 	partyCommand, _ := godot.Encode(godot.MessageParty, godot.PartyCommand{PlayerID: "hero", Action: godot.PartyActionJoin})
 	if err := conn.Write(ctx, websocket.MessageText, partyCommand); err != nil {
@@ -117,7 +131,7 @@ func TestGodotSessionLoginMoveAndSnapshot(t *testing.T) {
 	if len(partyState.Members) != 2 {
 		t.Fatalf("party = %#v", partyState)
 	}
-	instanceCommand, _ := godot.Encode(godot.MessageInstance, godot.InstanceCommand{PlayerID: "hero", Sequence: 4, InstanceID: "cave-run"})
+	instanceCommand, _ := godot.Encode(godot.MessageInstance, godot.InstanceCommand{PlayerID: "hero", Sequence: 5, InstanceID: "cave-run"})
 	if err := conn.Write(ctx, websocket.MessageText, instanceCommand); err != nil {
 		t.Fatal(err)
 	}

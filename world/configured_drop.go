@@ -5,8 +5,8 @@ import "github.com/QTTQ/nano-master/game"
 // DropRoller 返回 [0,totalWeight) 范围内的随机值。
 type DropRoller func(totalWeight int) int
 
-// ConfiguredDropHandler 接收怪物死亡后解析出的权威掉落。
-type ConfiguredDropHandler func(monsterID string, drop game.DropEntry)
+// ConfiguredDropHandler 接收怪物首次死亡事件及其解析出的权威掉落。
+type ConfiguredDropHandler func(death ActorDiedEvent, drop game.DropEntry)
 
 // ConfiguredDropDriver 通过场景版本事件监听怪物死亡并解析内容掉落。
 type ConfiguredDropDriver struct {
@@ -35,7 +35,11 @@ func (d *ConfiguredDropDriver) Tick(scene *Scene) {
 		if !ok || death.Kind != ActorKindMonster {
 			continue
 		}
-		monster, ok := d.content.Monster(death.ActorID)
+		templateID := death.TemplateID
+		if templateID == "" {
+			templateID = death.ActorID
+		}
+		monster, ok := d.content.Monster(templateID)
 		if !ok || monster.DropTableID == "" {
 			continue
 		}
@@ -54,7 +58,7 @@ func (d *ConfiguredDropDriver) Tick(scene *Scene) {
 		}
 		drop, ok := table.Pick(d.roll(total))
 		if ok {
-			d.handle(death.ActorID, drop)
+			d.handle(death, drop)
 		}
 	}
 }

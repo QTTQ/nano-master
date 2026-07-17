@@ -101,6 +101,7 @@ func handleSession(ctx, lifecycleCtx context.Context, conn *websocket.Conn, fiel
 					return
 				}
 			}
+			state.ensureDropDriverLocked(state.scene, content)
 			state.mu.Unlock()
 			if sendSessionSnapshot(ctx, writer, state, playerID) {
 				go pushSessionSnapshots(ctx, writer, state, playerID, generation)
@@ -142,19 +143,6 @@ func handleSession(ctx, lifecycleCtx context.Context, conn *websocket.Conn, fiel
 			}
 			waitForSequence(ctx, scene, playerID, command.Sequence)
 			state.acknowledgeSequence(generation, scene.AcknowledgedSequence(playerID))
-			target := scene.Actor(command.TargetID)
-			died := target != nil && !target.Alive()
-			state.mu.Lock()
-			if len(state.drops) == 0 && died {
-				if drop, ok, err := resolveDemoDrop(content, command.TargetID); err == nil && ok {
-					x, y := target.Position()
-					state.drops = append(state.drops, godot.DropState{ID: "drop-1", ItemID: drop.ItemID, Quantity: 1, Position: godot.Position{X: x, Y: y}})
-				}
-			}
-			if died && state.run != nil {
-				_ = state.run.AdvanceWave()
-			}
-			state.mu.Unlock()
 			sendSessionSnapshot(ctx, writer, state, playerID)
 		case godot.MessagePickup:
 			if state == nil || !state.active(generation) {
@@ -214,6 +202,7 @@ func handleSession(ctx, lifecycleCtx context.Context, conn *websocket.Conn, fiel
 				if err := world.ConfigurePlayerSkillsFromContent(current.scene, playerID, content); err != nil {
 					return false
 				}
+				current.ensureDropDriverLocked(current.scene, content)
 				current.drops = current.drops[:0]
 				return true
 			}) {
@@ -269,13 +258,6 @@ func pushSessionSnapshots(ctx context.Context, writer *sessionWriter, state *pla
 			}
 		}
 	}
-}
-
-func resolveDemoDrop(content game.Content, actorID string) (game.DropEntry, bool, error) {
-	if _, ok := content.Monster(actorID); ok {
-		return world.ResolveMonsterDrop(content, actorID, 0)
-	}
-	return world.ResolveMonsterDrop(content, "slime", 0)
 }
 
 func pickupDrop(scene *world.Scene, playerID, dropID string, drops []godot.DropState, inventory map[string]int) []godot.DropState {

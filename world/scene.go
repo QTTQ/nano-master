@@ -1565,9 +1565,13 @@ func (s *Scene) applyAttackLocked(actorID string, actor *SceneActor, attack Atta
 	})
 	if died {
 		s.clearThreatLocked(target.ID())
+		x, y := target.Position()
 		s.emitEventLocked(ActorDiedEvent{
-			ActorID: attack.TargetID,
-			Kind:    target.Kind(),
+			ActorID:    attack.TargetID,
+			TemplateID: target.TemplateID(),
+			Kind:       target.Kind(),
+			X:          x,
+			Y:          y,
 		})
 	}
 	return true
@@ -1752,10 +1756,7 @@ func (s *Scene) eventPosition(event Event) (int, int, bool) {
 			return x, y, true
 		}
 	case ActorDiedEvent:
-		if actor := s.Actor(v.ActorID); actor != nil {
-			x, y := actor.Position()
-			return x, y, true
-		}
+		return v.X, v.Y, true
 	case ActorHealedEvent:
 		if target := s.Actor(v.TargetID); target != nil {
 			x, y := target.Position()

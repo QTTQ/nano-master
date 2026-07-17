@@ -45,7 +45,9 @@ func NewMonsterInstanceFromContent(actorID string, definition game.Monster) (Mon
 	if definition.MaxHP <= 0 {
 		return Monster{}, errors.New("monster content max HP must be positive")
 	}
-	return NewMonster(actorID, definition.SpawnX, definition.SpawnY, definition.MaxHP), nil
+	monster := NewMonster(actorID, definition.SpawnX, definition.SpawnY, definition.MaxHP)
+	monster.templateID = definition.ID
+	return monster, nil
 }
 
 // NewAttackCommandFromContent 将技能配置转换为权威攻击命令。

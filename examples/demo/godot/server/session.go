@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"sync"
 
+	"github.com/QTTQ/nano-master/game"
 	"github.com/QTTQ/nano-master/godot"
 	"github.com/QTTQ/nano-master/world"
 )
@@ -19,6 +21,40 @@ type playerSession struct {
 	activeCancel         context.CancelFunc
 	acceptedSequence     uint64
 	acknowledgedSequence uint64
+	dropSequence         uint64
+	dropDrivers          map[*world.Scene]struct{}
+}
+
+// ensureDropDriverLocked 为当前会话在指定场景安装一次权威死亡掉落消费器。
+// 调用方必须持有会话锁，避免重连或切图并发安装重复驱动器。
+func (s *playerSession) ensureDropDriverLocked(scene *world.Scene, content game.Content) {
+	if scene == nil {
+		return
+	}
+	if s.dropDrivers == nil {
+		s.dropDrivers = make(map[*world.Scene]struct{})
+	}
+	if _, exists := s.dropDrivers[scene]; exists {
+		return
+	}
+	s.dropDrivers[scene] = struct{}{}
+	scene.AddDriver(world.NewConfiguredDropDriver(content, func(int) int { return 0 }, func(death world.ActorDiedEvent, drop game.DropEntry) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.scene != scene {
+			return
+		}
+		s.dropSequence++
+		s.drops = append(s.drops, godot.DropState{
+			ID:       fmt.Sprintf("%s:drop-%d", death.ActorID, s.dropSequence),
+			ItemID:   drop.ItemID,
+			Quantity: 1,
+			Position: godot.Position{X: death.X, Y: death.Y},
+		})
+		if s.run != nil && s.run.Scene() == scene {
+			_ = s.run.AdvanceWave()
+		}
+	}))
 }
 
 // claim 把当前连接设为玩家唯一活跃连接，并取消此前仍在运行的连接。
@@ -95,7 +131,7 @@ func (s *sessionStore) loadOrCreate(playerID string, field *world.Scene) *player
 	if current := s.players[playerID]; current != nil {
 		return current
 	}
-	created := &playerSession{scene: field, inventory: map[string]int{}}
+	created := &playerSession{scene: field, inventory: map[string]int{}, dropDrivers: map[*world.Scene]struct{}{}}
 	s.players[playerID] = created
 	return created
 }

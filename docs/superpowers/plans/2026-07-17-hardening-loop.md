@@ -14,10 +14,10 @@
 
 **Files:** `world/entity.go`、`world/actor.go`、`world/event.go`、`world/configured_drop.go`、`examples/demo/godot/server/main.go` 及对应测试。
 
-- [ ] 失败测试：重复攻击死亡怪物不能再次掉落，副本 Boss 使用自己的模板掉落表。
-- [ ] 怪物 Actor 与死亡事件保留 TemplateID。
-- [ ] Demo 和通用驱动只消费死亡事件生成掉落。
-- [ ] 运行 world 与 Godot server 测试并提交。
+- [x] 失败测试：重复攻击死亡怪物不能再次掉落，副本 Boss 使用自己的模板掉落表。
+- [x] 怪物 Actor 与死亡事件保留 TemplateID。
+- [x] Demo 和通用驱动只消费死亡事件生成掉落。
+- [x] 运行 world 与 Godot server 测试并提交。
 
 ### Task 2: M14 状态迁移
 
