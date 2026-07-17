@@ -136,11 +136,12 @@ godot --headless --path examples/demo/godot --quit-after 5
 - 无导航地图仍执行单步限制，全部入队 API 明确返回背压错误。
 - 兼容 Runtime 入口把方向量归一为单格正交移动，AI 驱动明确采用本 Tick 放弃策略。
 
-### M16 网络生命周期：进行中
+### M16 网络生命周期：完成
 
 - WebSocket 活动连接回收与可重启服务；TCP handler 返回后关闭连接。
+- Stop 等待网络处理协程退出，并支持上下文超时。
 
-### M17 Godot 掉落权威纠偏：待开始
+### M17 Godot 掉落权威纠偏：进行中
 
 - 快照驱动掉落新增、更新和删除，取消未确认的乐观删除。
 

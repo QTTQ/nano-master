@@ -6,12 +6,66 @@ import (
 	"net/http"
 	"testing"
 	"time"
+
+	"github.com/coder/websocket"
 )
 
 func TestWSServerUsesPrivateServeMux(t *testing.T) {
 	srv := NewWSServer(":0", "/ws", nil)
 	if srv.Handler() == http.DefaultServeMux {
 		t.Fatalf("expected websocket server to use private mux")
+	}
+}
+
+func TestWSServerStopClosesActiveWebSocketAndWaitsForHandler(t *testing.T) {
+	address := unusedTCPAddress(t)
+	handlerStarted := make(chan struct{})
+	handlerDone := make(chan struct{})
+	server := NewWSServer(address, "/ws", NewWebSocketHandler(func(ctx context.Context, conn *websocket.Conn) {
+		close(handlerStarted)
+		defer close(handlerDone)
+		_, _, _ = conn.Read(ctx)
+	}))
+	if err := server.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	conn, _, err := websocket.Dial(context.Background(), "ws://"+address+"/ws", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.CloseNow()
+	select {
+	case <-handlerStarted:
+	case <-time.After(time.Second):
+		t.Fatal("WebSocket handler did not start")
+	}
+	stopCtx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := server.Stop(stopCtx); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-handlerDone:
+	case <-time.After(time.Second):
+		t.Fatal("Stop left WebSocket handler running")
+	}
+}
+
+func TestWSServerCanRestartAfterStop(t *testing.T) {
+	address := unusedTCPAddress(t)
+	server := NewWSServer(address, "/ws", NewWebSocketHandler(func(context.Context, *websocket.Conn) {}))
+	for cycle := 0; cycle < 2; cycle++ {
+		if err := server.Start(context.Background()); err != nil {
+			t.Fatalf("start cycle %d: %v", cycle, err)
+		}
+		conn, _, err := websocket.Dial(context.Background(), "ws://"+address+"/ws", nil)
+		if err != nil {
+			t.Fatalf("dial cycle %d: %v", cycle, err)
+		}
+		conn.CloseNow()
+		if err := server.Stop(context.Background()); err != nil {
+			t.Fatalf("stop cycle %d: %v", cycle, err)
+		}
 	}
 }
 

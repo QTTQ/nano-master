@@ -15,6 +15,8 @@ type TCPServer struct {
 	mu       sync.Mutex
 	listener net.Listener
 	conns    map[net.Conn]struct{}
+	stopping bool
+	handlers sync.WaitGroup
 }
 
 // NewTCPServer 创建 TCP 服务。
@@ -33,7 +35,7 @@ func (s *TCPServer) Start(ctx context.Context) error {
 	}
 
 	s.mu.Lock()
-	if s.listener != nil {
+	if s.listener != nil || s.stopping {
 		s.mu.Unlock()
 		return nil
 	}
@@ -48,7 +50,7 @@ func (s *TCPServer) Start(ctx context.Context) error {
 	go s.accept(listener)
 	go func() {
 		<-ctx.Done()
-		_ = s.stopListener(listener)
+		_ = s.stopListener(context.Background(), listener)
 	}()
 	return nil
 }
@@ -68,6 +70,9 @@ func (s *TCPServer) accept(listener net.Listener) {
 		}
 		s.conns[conn] = struct{}{}
 		handler := s.handler
+		if handler != nil {
+			s.handlers.Add(1)
+		}
 		s.mu.Unlock()
 
 		if handler == nil {
@@ -76,7 +81,9 @@ func (s *TCPServer) accept(listener net.Listener) {
 			continue
 		}
 		go func() {
+			defer s.handlers.Done()
 			defer s.removeConn(conn)
+			defer conn.Close()
 			handler(conn)
 		}()
 	}
@@ -89,23 +96,26 @@ func (s *TCPServer) removeConn(conn net.Conn) {
 }
 
 // Stop 停止监听，并关闭正在由服务端处理的连接。重复调用安全。
-func (s *TCPServer) Stop(context.Context) error {
+func (s *TCPServer) Stop(ctx context.Context) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	s.mu.Lock()
 	listener := s.listener
 	s.mu.Unlock()
 	if listener == nil {
 		return nil
 	}
-	return s.stopListener(listener)
+	return s.stopListener(ctx, listener)
 }
 
-func (s *TCPServer) stopListener(listener net.Listener) error {
+func (s *TCPServer) stopListener(ctx context.Context, listener net.Listener) error {
 	s.mu.Lock()
 	if s.listener != listener {
 		s.mu.Unlock()
 		return nil
 	}
-	s.listener = nil
+	s.stopping = true
 	connections := make([]net.Conn, 0, len(s.conns))
 	for conn := range s.conns {
 		connections = append(connections, conn)
@@ -120,6 +130,15 @@ func (s *TCPServer) stopListener(listener net.Listener) error {
 	if err != nil && !isClosedNetworkError(err) {
 		return err
 	}
+	if err := waitGroupContext(ctx, &s.handlers); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	if s.listener == listener {
+		s.listener = nil
+	}
+	s.stopping = false
+	s.mu.Unlock()
 	return nil
 }
 

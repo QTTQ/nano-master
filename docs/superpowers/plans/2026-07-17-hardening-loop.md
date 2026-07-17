@@ -40,9 +40,9 @@
 
 **Files:** `transport/ws_server.go`、`transport/websocket_handler.go`、`transport/tcp_server.go` 及测试。
 
-- [ ] 失败测试：Stop 关闭活动 WebSocket；WS 可重启；TCP handler 返回后连接关闭。
-- [ ] 管理连接、处理协程和每次启动的 HTTP Server。
-- [ ] 运行 transport race 测试并提交。
+- [x] 失败测试：Stop 关闭活动 WebSocket；WS 可重启；TCP handler 返回后连接关闭。
+- [x] 管理连接、处理协程和每次启动的 HTTP Server。
+- [x] 运行 transport race 测试并提交。
 
 ### Task 5: M17 Godot 掉落纠偏
 

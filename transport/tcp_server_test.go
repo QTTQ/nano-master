@@ -72,3 +72,30 @@ func TestTCPServerAllowsNilHandlerAndRepeatedLifecycleCalls(t *testing.T) {
 		t.Fatalf("repeated stop must be harmless: %v", err)
 	}
 }
+
+func TestTCPServerClosesConnectionWhenHandlerReturns(t *testing.T) {
+	handled := make(chan struct{})
+	server := NewTCPServer("127.0.0.1:0", func(net.Conn) { close(handled) })
+	if err := server.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	defer server.Stop(context.Background())
+	client, err := net.Dial("tcp", server.listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	select {
+	case <-handled:
+	case <-time.After(time.Second):
+		t.Fatal("TCP handler did not run")
+	}
+	if err := client.SetReadDeadline(time.Now().Add(200 * time.Millisecond)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.Read(make([]byte, 1)); err == nil {
+		t.Fatal("connection remained open after handler returned")
+	} else if timeout, ok := err.(net.Error); ok && timeout.Timeout() {
+		t.Fatal("connection timed out instead of closing after handler returned")
+	}
+}
