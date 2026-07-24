@@ -5,7 +5,7 @@
 仓库提供两个 Demo：
 
 - `examples/demo/godot`：主 Demo，验证 Godot 协议、预测、AOI 和小型多人游戏流程。
-- `examples/demo/webmmo`：浏览器 Demo，验证 Runtime、背包、邮件、经济、技能、任务、成就和副本服务。
+- `examples/demo/webmmo`：浏览器 Demo，使用 HTTP/SSE 验证 Runtime、背包、邮件、经济、技能、任务、成就和副本服务。
 
 ## 1. 准备环境
 
@@ -77,6 +77,8 @@ DEMO_ADDR=:9090 go run ./examples/demo/webmmo
 ```
 
 Web 版可以体验权威寻路、怪物追击、普攻和技能、背包、邮件、经济、任务、成就、广播、副本失败重置和运行时诊断。详细操作见 [Web MMO Demo 说明](../examples/demo/webmmo/README.md)。
+
+这个 Web Demo 是独立的 HTTP/SSE 示例，不是 Godot WebSocket Demo 的浏览器移植。若要让普通 Web 页面连接 Nano 主 WebSocket 协议，请使用 [TypeScript SDK](../sdk/cocos/README.md)，它只依赖浏览器标准 `WebSocket`。
 
 ## 3. 启动两个玩家
 
@@ -192,6 +194,7 @@ go run .
 
 - 想制作自己的地图、怪物、技能、AI、掉落和副本：阅读 [使用 Nano 开发游戏](./game_development.md)。
 - 想把自己的 Godot 项目连接到 Nano，并实现预测和权威纠偏：阅读 [Godot 客户端接入](./godot_client.md)。
+- 新 Godot 项目想直接复用连接层：复制 [Godot SDK](../sdk/godot/README.md)；Cocos Creator 或普通 Web 前端复制 [TypeScript SDK](../sdk/cocos/README.md)。
 - 游戏已经需要背包、邮件、经济和持久化存档：阅读 [可选服务与 Runtime](./optional_services.md)。
 
 ## 6. 常见问题

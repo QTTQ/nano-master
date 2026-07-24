@@ -2,6 +2,18 @@ package godot
 
 import "errors"
 
+// HeartbeatCommand 是客户端发送的轻量应用层心跳。
+// WebSocket 控制帧仍由底层库处理，这个消息用于刷新游戏会话在线时间并测量往返延迟。
+type HeartbeatCommand struct {
+	ClientTime int64 `json:"clientTime,omitempty"`
+}
+
+// HeartbeatAck 是服务端返回的心跳确认。
+type HeartbeatAck struct {
+	ClientTime int64 `json:"clientTime,omitempty"`
+	ServerTime int64 `json:"serverTime"`
+}
+
 // LoginCommand 请求把 Godot 客户端绑定到一个游戏玩家。
 type LoginCommand struct {
 	PlayerID string `json:"playerId"`

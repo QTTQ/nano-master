@@ -114,10 +114,16 @@ import "github.com/QTTQ/nano-master/godot"
 | `godot.ApplyInput(scene, command)` | 把输入提交到权威世界 |
 | `godot.ApplySkill(scene, content, command)` | 按内容解析并提交技能 |
 | `godot.BuildStateSnapshot(...)` | 生成 Godot 快照 |
+| `godot.MessageHeartbeat` / `HeartbeatCommand` | 应用层心跳和 RTT 协议 |
 | `godot.NewPrediction(position)` | 创建预测辅助状态 |
 | `Prediction.ApplyLocal(command)` | 应用本地预测输入 |
 | `Prediction.Reconcile(snapshot)` | 使用权威快照纠偏 |
 | `godot.InterpolatePosition(...)` | 计算渲染插值位置 |
+
+客户端适配：
+
+- Godot 4：[`sdk/godot/NanoClient.gd`](../sdk/godot/NanoClient.gd)
+- Cocos Creator 3.x / 普通 Web：[`sdk/cocos/NanoClient.ts`](../sdk/cocos/NanoClient.ts)。它只依赖标准 `WebSocket`，不依赖 Cocos 场景 API。
 
 ## 网络承载
 
@@ -129,7 +135,13 @@ import "github.com/QTTQ/nano-master/transport"
 
 | API | 用途 |
 | --- | --- |
-| `transport.NewWebSocketHandler(...)` | 把 HTTP 请求升级为 WebSocket 会话 |
+| `transport.NewManagedWebSocketHandler(...)` | 启用连接准入、消息限流、出站队列、慢连接剔除和写超时 |
+| `transport.WebSocketConfig.Admission` | 在 WebSocket 升级前接入轻量票据、IP 黑名单或维护模式策略 |
+| `transport.WebSocketConfig.OriginPatterns` | 明确允许的浏览器跨域来源；默认只允许同源 |
+| `transport.WebSocketConfig.RateLimitKeyCapacity` | 限制 IP/账号限流桶数量，保护长期运行进程的内存 |
+| `transport.NewMetricsCollector(...)` | 创建内存指标并可转接外部监控 |
+| `transport.PrometheusHandler(metrics)` | 暴露 Prometheus 文本指标 |
+| `transport.NewCircuitBreaker(...)` | 为新连接启用轻量断路器 |
 | `transport.NewWSServer(addr, path, handler)` | 创建 WebSocket 服务 |
 | `WSServer.Start/Stop` | 启停并回收活动连接 |
 | `transport.NewTCPServer(addr, handler)` | 创建原始 TCP 服务 |

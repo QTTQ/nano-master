@@ -2,6 +2,7 @@ package transport
 
 import (
 	"context"
+	"errors"
 	"net"
 	"sync"
 )
@@ -158,5 +159,5 @@ func (s *TCPServer) finishCycleLocked() {
 }
 
 func isClosedNetworkError(err error) bool {
-	return err == net.ErrClosed
+	return errors.Is(err, net.ErrClosed)
 }

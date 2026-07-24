@@ -2,11 +2,18 @@ package transport
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"sync"
 	"testing"
 	"time"
 )
+
+func TestIsClosedNetworkErrorRecognizesWrappedClosedError(t *testing.T) {
+	if !isClosedNetworkError(fmt.Errorf("listener already closed: %w", net.ErrClosed)) {
+		t.Fatal("wrapped net.ErrClosed should be treated as a harmless close")
+	}
+}
 
 func TestTCPServerContextCancellationStopsListenerAndActiveConnections(t *testing.T) {
 	handlerStarted := make(chan struct{})

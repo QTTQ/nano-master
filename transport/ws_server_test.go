@@ -22,7 +22,7 @@ func TestWSServerStopClosesActiveWebSocketAndWaitsForHandler(t *testing.T) {
 	address := unusedTCPAddress(t)
 	handlerStarted := make(chan struct{})
 	handlerDone := make(chan struct{})
-	server := NewWSServer(address, "/ws", NewWebSocketHandler(func(ctx context.Context, conn *websocket.Conn) {
+	server := NewWSServer(address, "/ws", NewManagedWebSocketHandler(WebSocketConfig{}, func(ctx context.Context, conn *ManagedWebSocketConn) {
 		close(handlerStarted)
 		defer close(handlerDone)
 		_, _, _ = conn.Read(ctx)
@@ -54,7 +54,7 @@ func TestWSServerStopClosesActiveWebSocketAndWaitsForHandler(t *testing.T) {
 
 func TestWSServerCanRestartAfterStop(t *testing.T) {
 	address := unusedTCPAddress(t)
-	server := NewWSServer(address, "/ws", NewWebSocketHandler(func(context.Context, *websocket.Conn) {}))
+	server := NewWSServer(address, "/ws", NewManagedWebSocketHandler(WebSocketConfig{}, func(context.Context, *ManagedWebSocketConn) {}))
 	for cycle := 0; cycle < 2; cycle++ {
 		if err := server.Start(context.Background()); err != nil {
 			t.Fatalf("start cycle %d: %v", cycle, err)
@@ -95,7 +95,7 @@ func TestWSServerStopTimeoutKeepsLifecycleClosedUntilHandlerExits(t *testing.T) 
 	address := unusedTCPAddress(t)
 	handlerStarted := make(chan struct{})
 	releaseHandler := make(chan struct{})
-	server := NewWSServer(address, "/ws", NewWebSocketHandler(func(context.Context, *websocket.Conn) {
+	server := NewWSServer(address, "/ws", NewManagedWebSocketHandler(WebSocketConfig{}, func(context.Context, *ManagedWebSocketConn) {
 		close(handlerStarted)
 		<-releaseHandler
 	}))

@@ -1,6 +1,8 @@
 # Web MMO Demo
 
-这个示例把当前仓库的 MMO 后端框架直接做成了一个可游玩的浏览器页面，目标不是做完整游戏，而是把框架已经具备的关键能力串成一条可体验的主路径。
+这个示例把可选 Runtime 服务做成一个可游玩的浏览器页面，目标不是替代 Godot 主 Demo，而是把背包、邮件、经济、任务和副本服务串成一条可体验的 HTTP/SSE 主路径。
+
+如果你要让浏览器直接连接 Nano 主协议，请使用 [TypeScript SDK](../../../sdk/cocos/README.md)；该 SDK 使用标准 WebSocket JSON Envelope。
 
 ## 启动
 

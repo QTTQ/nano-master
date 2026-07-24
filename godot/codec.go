@@ -10,14 +10,16 @@ type MessageType string
 
 // Godot 协议消息类型用于统一路由客户端命令和服务端快照。
 const (
-	MessageLogin    MessageType = "login"
-	MessageInput    MessageType = "input"
-	MessageSkill    MessageType = "skill"
-	MessageSnapshot MessageType = "snapshot"
-	MessagePickup   MessageType = "pickup"
-	MessageParty    MessageType = "party"
-	MessageInstance MessageType = "instance"
-	MessageReturn   MessageType = "return"
+	MessageLogin        MessageType = "login"
+	MessageInput        MessageType = "input"
+	MessageSkill        MessageType = "skill"
+	MessageSnapshot     MessageType = "snapshot"
+	MessagePickup       MessageType = "pickup"
+	MessageParty        MessageType = "party"
+	MessageInstance     MessageType = "instance"
+	MessageReturn       MessageType = "return"
+	MessageHeartbeat    MessageType = "heartbeat"
+	MessageHeartbeatAck MessageType = "heartbeat_ack"
 )
 
 // Envelope 是 Godot 可直接 JSON 编解码的统一消息封装。

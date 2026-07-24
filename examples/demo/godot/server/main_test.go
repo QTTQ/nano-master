@@ -31,7 +31,17 @@ func TestGodotSessionLoginMoveAndSnapshot(t *testing.T) {
 	}
 	sessions := newSessionStore()
 	instanceManager := world.NewInstanceManager(content, 50*time.Millisecond)
-	server := httptest.NewServer(transport.NewWebSocketHandler(func(sessionCtx context.Context, conn *websocket.Conn) {
+	server := httptest.NewServer(transport.NewManagedWebSocketHandler(transport.WebSocketConfig{
+		MaxConnections:           8,
+		MaxConnectionsPerIP:      4,
+		MessagesPerSecond:        120,
+		MessageBurst:             32,
+		AccountMessagesPerSecond: 120,
+		AccountMessageBurst:      32,
+		OutboundQueueSize:        16,
+		WriteTimeout:             time.Second,
+		SlowClientTimeout:        100 * time.Millisecond,
+	}, func(sessionCtx context.Context, conn *transport.ManagedWebSocketConn) {
 		handleSession(sessionCtx, ctx, conn, scene, content, party, sessions, instanceManager)
 	}))
 	defer server.Close()
@@ -176,6 +186,47 @@ func TestGodotSessionLoginMoveAndSnapshot(t *testing.T) {
 	}
 }
 
+func TestGodotSessionReturnsHeartbeatAck(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	scene := world.NewScene("field", time.Millisecond)
+	if err := scene.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	content, err := loadDemoContent()
+	if err != nil {
+		t.Fatal(err)
+	}
+	party, err := game.NewParty("party", "leader", 8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(transport.NewManagedWebSocketHandler(transport.WebSocketConfig{}, func(sessionContext context.Context, conn *transport.ManagedWebSocketConn) {
+		handleSession(sessionContext, ctx, conn, scene, content, party, newSessionStore(), world.NewInstanceManager(content, 50*time.Millisecond))
+	}))
+	defer server.Close()
+	conn, _, err := websocket.Dial(ctx, "ws"+server.URL[len("http"):], nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.CloseNow()
+	heartbeat, _ := godot.Encode(godot.MessageHeartbeat, godot.HeartbeatCommand{ClientTime: 42})
+	if err := conn.Write(ctx, websocket.MessageText, heartbeat); err != nil {
+		t.Fatal(err)
+	}
+	_, data, err := conn.Read(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ack godot.HeartbeatAck
+	if err := godot.Decode(data, godot.MessageHeartbeatAck, &ack); err != nil {
+		t.Fatal(err)
+	}
+	if ack.ClientTime != 42 || ack.ServerTime <= 0 {
+		t.Fatalf("heartbeat ack = %#v", ack)
+	}
+}
+
 func TestGodotSessionPushesSnapshotsWhileClientIsIdle(t *testing.T) {
 	lifecycleContext, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -191,7 +242,7 @@ func TestGodotSessionPushesSnapshotsWhileClientIsIdle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := httptest.NewServer(transport.NewWebSocketHandler(func(sessionContext context.Context, conn *websocket.Conn) {
+	server := httptest.NewServer(transport.NewManagedWebSocketHandler(transport.WebSocketConfig{}, func(sessionContext context.Context, conn *transport.ManagedWebSocketConn) {
 		handleSession(sessionContext, lifecycleContext, conn, scene, content, party, newSessionStore(), world.NewInstanceManager(content, 50*time.Millisecond))
 	}))
 	defer server.Close()
@@ -231,7 +282,7 @@ func TestGodotSessionDoesNotApplyDuplicateInputTwice(t *testing.T) {
 	}
 	sessions := newSessionStore()
 	instanceManager := world.NewInstanceManager(content, 50*time.Millisecond)
-	server := httptest.NewServer(transport.NewWebSocketHandler(func(sessionContext context.Context, conn *websocket.Conn) {
+	server := httptest.NewServer(transport.NewManagedWebSocketHandler(transport.WebSocketConfig{}, func(sessionContext context.Context, conn *transport.ManagedWebSocketConn) {
 		handleSession(sessionContext, lifecycleContext, conn, scene, content, party, sessions, instanceManager)
 	}))
 	defer server.Close()
@@ -279,7 +330,7 @@ func TestGodotPartyMembersEnterSameInstanceScene(t *testing.T) {
 	}
 	sessions := newSessionStore()
 	instances := world.NewInstanceManager(content, 5*time.Millisecond)
-	server := httptest.NewServer(transport.NewWebSocketHandler(func(sessionContext context.Context, conn *websocket.Conn) {
+	server := httptest.NewServer(transport.NewManagedWebSocketHandler(transport.WebSocketConfig{}, func(sessionContext context.Context, conn *transport.ManagedWebSocketConn) {
 		handleSession(sessionContext, lifecycleContext, conn, field, content, party, sessions, instances)
 	}))
 	defer server.Close()

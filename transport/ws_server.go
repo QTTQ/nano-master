@@ -151,7 +151,7 @@ func (s *WSServer) stopListener(ctx context.Context, server *http.Server, listen
 		_ = conn.Close()
 	}
 	err := server.Shutdown(ctx)
-	if errors.Is(err, http.ErrServerClosed) {
+	if errors.Is(err, http.ErrServerClosed) || isClosedNetworkError(err) {
 		err = nil
 	}
 	if waitErr := waitGroupContext(ctx, &s.handlers); err == nil {

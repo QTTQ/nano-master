@@ -2,11 +2,14 @@
 
 本页说明 Godot 客户端怎样连接 Nano、发送输入、接收权威快照，以及实现预测、插值、纠偏和断线重连。
 
-完整可运行代码：
+完整可运行代码与可复用组件：
 
 - [Godot 客户端](../examples/demo/godot/main.gd)
+- [可复用 Godot SDK](../sdk/godot/NanoClient.gd) 与 [SDK 说明](../sdk/godot/README.md)
 - [Go 会话服务](../examples/demo/godot/server/main.go)
 - [协议封装](../godot/codec.go) 与 [协议类型](../godot/protocol.go)
+
+`examples/demo/godot/main.gd` 是完整 Demo 的玩法客户端，`sdk/godot/NanoClient.gd` 是可复制的连接层。两者都不是服务端的额外依赖；如果你的项目已有自己的 Godot 网络层，只需要遵循本页协议即可。
 
 ## 1. 客户端与服务端各负责什么
 
@@ -28,10 +31,19 @@ Go 服务端负责：
 
 ## 2. 建立 WebSocket
 
-Go 侧：
+如果是新项目，优先复制 [NanoClient.gd](../sdk/godot/NanoClient.gd)，它已经封装连接、重连、心跳、命令序号和预测纠偏。下面的手写 `WebSocketPeer` 代码适合需要自定义网络层的项目。
+
+Go 侧统一使用托管传输：
 
 ```go
-handler := transport.NewWebSocketHandler(func(ctx context.Context, conn *websocket.Conn) {
+handler := transport.NewManagedWebSocketHandler(transport.WebSocketConfig{
+	MaxConnections:       256,
+	MaxConnectionsPerIP:  32,
+	OutboundQueueSize:    64,
+	WriteTimeout:         2 * time.Second,
+	SlowClientTimeout:    500 * time.Millisecond,
+	IdleTimeout:          20 * time.Second,
+}, func(ctx context.Context, conn *transport.ManagedWebSocketConn) {
 	// 在这里读取 Envelope，绑定玩家会话并路由命令。
 })
 
@@ -87,6 +99,19 @@ func send_envelope(message_type: String, payload: Dictionary) -> void:
 	}))
 ```
 
+## 3.1 应用层心跳
+
+WebSocket 控制帧由底层库自动处理，Nano 另外提供应用层心跳，用来刷新会话在线时间和测量 RTT：
+
+```gdscript
+socket.send_text(JSON.stringify({
+	"type": "heartbeat",
+	"payload": {"clientTime": Time.get_ticks_msec()},
+}))
+```
+
+服务端返回 `heartbeat_ack`，负载包含原样回传的 `clientTime` 和服务端 `serverTime`。SDK 已经自动发送和处理心跳。
+
 ## 4. 客户端命令
 
 | type | 用途 | 必要字段 |
@@ -98,6 +123,7 @@ func send_envelope(message_type: String, payload: Dictionary) -> void:
 | `party` | 轻量队伍动作 | `playerId`、`action` |
 | `instance` | 进入内容副本 | `playerId`、`sequence`、`instanceId` |
 | `return` | 完成副本后返回 | `playerId`、`sequence` |
+| `heartbeat` | 刷新在线状态并测量 RTT | `clientTime` |
 
 登录：
 

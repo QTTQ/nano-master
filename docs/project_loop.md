@@ -224,6 +224,31 @@ godot --headless --path examples/demo/godot --quit-after 5
 - Godot 文档覆盖 Envelope、全部客户端命令、快照、预测、纠偏、AOI 删除语义和断线重连。
 - 游戏开发文档覆盖内容包、地图、怪物、AI、战斗、掉落、队伍、副本、Driver 和状态放置原则。
 
+### M26 传输治理与双客户端 SDK：完成
+
+- 增加 WebSocket 最大连接数、单 IP 连接数、连接/来源/账号消息限流。
+- 增加每连接有界出站队列、慢连接剔除、写超时和可选连接断路器。
+- 增加服务端空闲连接超时，配合客户端应用层心跳清理半开连接。
+- 增加网络读写延迟、收发字节、错误、队列丢弃和活动连接指标，并提供 Prometheus 文本导出与外部指标接收器。
+- Godot Demo 切换到托管 WebSocket 会话，并补应用层心跳确认。
+- 提供可复制的 Godot 4 GDScript SDK 和 Cocos Creator TypeScript SDK，覆盖连接、重连、心跳、输入、快照、预测纠偏和插值。
+- 明确 Godot Demo、Godot SDK、Cocos/Web TypeScript SDK 与 HTTP/SSE Web MMO Demo 的边界，避免把示例和必需依赖混为一谈。
+- 删除旧的裸 WebSocket handler 和 `Write` 兼容别名，当前开发阶段只保留托管 `Read/Send/Close` API。
+- 增加升级前 `Admission` 准入回调；修复断路器半开探测连接未结束时可能永久卡住的问题。
+- 修复 Godot 连接替换时的旧连接回收，以及 Cocos 迟到心跳确认误触发超时的问题。
+- 限制 IP/账号限流桶数量并淘汰最久未使用 key，避免伪造 key 造成长期内存增长。
+- 统一识别包装后的 `net.ErrClosed`，避免 TCP/WebSocket 重复停止在并发关闭时偶发返回网络错误。
+
+### M26 验收
+
+- `go test ./...` 通过。
+- `go test -race ./...` 通过。
+- `go vet ./...` 通过。
+- `staticcheck ./...` 通过。
+- Cocos SDK 通过 TypeScript strict 编译检查。
+- Markdown 本地链接检查通过。
+- Godot 运行时未安装在当前验收环境；SDK 文件已按 Godot 4 语法编写，完整 Godot headless 验收需在安装 Godot 4 的开发机执行。
+
 ## 非目标
 
 - 多数据中心和超大规模集群治理。

@@ -4,6 +4,7 @@ import (
 	"context"
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"log"
 	"os/signal"
 	"sync"
@@ -51,7 +52,23 @@ func main() {
 	}
 	sessions := newSessionStore()
 	instanceManager := world.NewInstanceManager(content, 50*time.Millisecond)
-	handler := transport.NewWebSocketHandler(func(sessionCtx context.Context, conn *websocket.Conn) {
+	metrics := transport.NewMetricsCollector()
+	handler := transport.NewManagedWebSocketHandler(transport.WebSocketConfig{
+		MaxConnections:           256,
+		MaxConnectionsPerIP:      32,
+		MessagesPerSecond:        60,
+		MessageBurst:             30,
+		IPMessagesPerSecond:      180,
+		IPMessageBurst:           90,
+		AccountMessagesPerSecond: 90,
+		AccountMessageBurst:      45,
+		OutboundQueueSize:        64,
+		WriteTimeout:             2 * time.Second,
+		SlowClientTimeout:        500 * time.Millisecond,
+		IdleTimeout:              20 * time.Second,
+		CircuitBreaker:           transport.NewCircuitBreaker(5, 5*time.Second),
+		Metrics:                  metrics,
+	}, func(sessionCtx context.Context, conn *transport.ManagedWebSocketConn) {
 		handleSession(sessionCtx, ctx, conn, field, content, party, sessions, instanceManager)
 	})
 	server := transport.NewWSServer(":8080", "/game", handler)
@@ -62,7 +79,7 @@ func main() {
 	<-ctx.Done()
 }
 
-func handleSession(ctx, lifecycleCtx context.Context, conn *websocket.Conn, field *world.Scene, content game.Content, party *game.Party, sessions *sessionStore, instances *world.InstanceManager) {
+func handleSession(ctx, lifecycleCtx context.Context, conn sessionTransport, field *world.Scene, content game.Content, party *game.Party, sessions *sessionStore, instances *world.InstanceManager) {
 	playerID := ""
 	var state *playerSession
 	var generation uint64
@@ -75,6 +92,9 @@ func handleSession(ctx, lifecycleCtx context.Context, conn *websocket.Conn, fiel
 	for {
 		_, data, err := conn.Read(ctx)
 		if err != nil {
+			if errors.Is(err, transport.ErrMessageRateLimited) {
+				continue
+			}
 			return
 		}
 		var envelope godot.Envelope
@@ -91,6 +111,9 @@ func handleSession(ctx, lifecycleCtx context.Context, conn *websocket.Conn, fiel
 				continue
 			}
 			playerID = command.PlayerID
+			if setter, ok := conn.(interface{ SetRateKey(string) }); ok {
+				setter.SetRateKey(playerID)
+			}
 			state = sessions.loadOrCreate(playerID, field)
 			ctx, generation = state.claim(ctx)
 			state.mu.Lock()
@@ -225,19 +248,36 @@ func handleSession(ctx, lifecycleCtx context.Context, conn *websocket.Conn, fiel
 				}
 				sendSessionSnapshot(ctx, writer, state, playerID)
 			}
+		case godot.MessageHeartbeat:
+			var command godot.HeartbeatCommand
+			if json.Unmarshal(envelope.Payload, &command) != nil {
+				continue
+			}
+			response, err := godot.Encode(godot.MessageHeartbeatAck, godot.HeartbeatAck{
+				ClientTime: command.ClientTime,
+				ServerTime: time.Now().UnixMilli(),
+			})
+			if err == nil {
+				_ = writer.write(ctx, response)
+			}
 		}
 	}
 }
 
 type sessionWriter struct {
 	mu   sync.Mutex
-	conn *websocket.Conn
+	conn sessionTransport
+}
+
+type sessionTransport interface {
+	Read(context.Context) (websocket.MessageType, []byte, error)
+	Send(context.Context, websocket.MessageType, []byte) error
 }
 
 func (w *sessionWriter) write(ctx context.Context, data []byte) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return w.conn.Write(ctx, websocket.MessageText, data)
+	return w.conn.Send(ctx, websocket.MessageText, data)
 }
 
 func pushSessionSnapshots(ctx context.Context, writer *sessionWriter, state *playerSession, playerID string, generation uint64) {

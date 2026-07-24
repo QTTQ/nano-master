@@ -64,3 +64,17 @@ func TestReturnCommandValidateRequiresPlayer(t *testing.T) {
 		t.Fatal("expected player")
 	}
 }
+
+func TestHeartbeatEnvelopeRoundTripsClientTimestamp(t *testing.T) {
+	encoded, err := Encode(MessageHeartbeat, HeartbeatCommand{ClientTime: 42})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var command HeartbeatCommand
+	if err := Decode(encoded, MessageHeartbeat, &command); err != nil {
+		t.Fatal(err)
+	}
+	if command.ClientTime != 42 {
+		t.Fatalf("heartbeat command = %#v", command)
+	}
+}
