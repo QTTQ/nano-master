@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>英勇之地 - 多人在线生存</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="game-container">
+  <!-- HUD -->
+  <div id="hud">
+    <div id="hud-left">
+      <div id="player-info">
+        <span id="player-name"></span>
+        <span id="player-level">Lv.1</span>
+      </div>
+      <div class="bar-container">
+        <div class="bar-label">HP</div>
+        <div class="bar-bg"><div id="hp-bar" class="bar-fill hp-fill" style="width:100%"></div></div>
+        <span id="hp-text" class="bar-text">100/100</span>
+      </div>
+      <div class="bar-container">
+        <div class="bar-label">MP</div>
+        <div class="bar-bg"><div id="mp-bar" class="bar-fill mp-fill" style="width:100%"></div></div>
+        <span id="mp-text" class="bar-text">50/50</span>
+      </div>
+      <div class="bar-container">
+        <div class="bar-label">EXP</div>
+        <div class="bar-bg"><div id="exp-bar" class="bar-fill exp-fill" style="width:0%"></div></div>
+        <span id="exp-text" class="bar-text">0/20</span>
+      </div>
+      <div id="gold-display">金 <span id="gold-text">0</span></div>
+    </div>
+    <div id="hud-right">
+      <div id="stats-display">
+        <span>攻击: <span id="stat-atk">5</span></span>
+        <span>防御: <span id="stat-def">2</span></span>
+        <span>速度: <span id="stat-spd">0.08</span></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 游戏区域 -->
+  <div id="game-area">
+    <canvas id="game-canvas"></canvas>
+    <div id="minimap"><canvas id="minimap-canvas"></canvas></div>
+  </div>
+
+  <!-- 技能栏 -->
+  <div id="hotbar">
+    <button class="skill-btn" data-key="1" data-skill="fireball">
+      <span class="skill-key">1</span>
+      <span class="skill-name">火球术</span>
+    </button>
+    <button class="skill-btn" data-key="2" data-skill="ice_lance">
+      <span class="skill-key">2</span>
+      <span class="skill-name">冰枪术</span>
+    </button>
+    <button class="skill-btn" data-key="3" data-skill="meteor">
+      <span class="skill-key">3</span>
+      <span class="skill-name">流星</span>
+    </button>
+    <button class="skill-btn" data-key="4" data-skill="arcane_blast">
+      <span class="skill-key">4</span>
+      <span class="skill-name">奥术冲击</span>
+    </button>
+    <button id="auto-attack-btn" class="toggle-btn">自动攻击</button>
+  </div>
+
+  <!-- 侧面板 -->
+  <div id="side-panel">
+    <div id="panel-tabs">
+      <button class="panel-tab active" data-panel="equip">装备</button>
+      <button class="panel-tab" data-panel="inventory">背包</button>
+      <button class="panel-tab" data-panel="info">信息</button>
+    </div>
+    <div id="panel-equip" class="panel-content active">
+      <div class="equip-slot"><span class="slot-label">武器</span><span id="slot-weapon" class="slot-item">空</span></div>
+      <div class="equip-slot"><span class="slot-label">护甲</span><span id="slot-armor" class="slot-item">空</span></div>
+      <div class="equip-slot"><span class="slot-label">饰品</span><span id="slot-accessory" class="slot-item">空</span></div>
+    </div>
+    <div id="panel-inventory" class="panel-content">
+      <div id="inventory-grid"></div>
+    </div>
+    <div id="panel-info" class="panel-content">
+      <div id="player-stats"></div>
+      <div id="monster-info">点击怪物查看信息</div>
+    </div>
+  </div>
+
+  <!-- 通知 -->
+  <div id="notifications"></div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
