@@ -89,6 +89,17 @@ import "github.com/QTTQ/nano-master/world"
 | `world.NewConfiguredDropDriver(...)` | 从死亡事件解析内容掉落 |
 | `world.NewInstanceManager(...)` | 创建队伍共享副本管理器 |
 
+### 连接与玩家上下文
+
+| API | 用途 |
+| --- | --- |
+| `connection.NewMemory(id)` | 创建测试用内存连接 |
+| `connection.Connection` | 最小连接能力接口 |
+| `player.NewContext(id)` | 创建玩家跨场景稳定上下文 |
+| `Context.BindConnection(conn)` | 绑定活动连接 |
+| `Context.ClearConnection(connID)` | 匹配 ID 时解除绑定 |
+| `Context.SetLocation(zoneID, sceneID)` | 更新玩家当前位置 |
+
 ### 状态与同步
 
 | API | 用途 |
@@ -98,6 +109,8 @@ import "github.com/QTTQ/nano-master/world"
 | `Scene.CanObserveActor(...)` | 判断 AOI 可见性 |
 | `Scene.AcknowledgedSequence(playerID)` | 获取权威确认序号 |
 | `Scene.RecentEventsAfter(...)` | 从事件窗口增量读取 |
+| `Scene.SetCleanupInterval(d)` | 设置过期状态自动清理周期 |
+| `Scene.CleanupStaleEntries()` | 手动触发过期状态清理 |
 
 ## Godot 协议
 

@@ -73,10 +73,6 @@ func (d *swarmCombatDriver) Tick(scene *Scene) {
 		}
 	}
 
-	if len(scene.pendingEvents) > 0 {
-		scene.flushPendingEventsAfterUnlockLocked()
-		return
-	}
 	scene.mu.Unlock()
 }
 

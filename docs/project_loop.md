@@ -249,8 +249,20 @@ godot --headless --path examples/demo/godot --quit-after 5
 - Markdown 本地链接检查通过。
 - Godot 运行时未安装在当前验收环境；SDK 文件已按 Godot 4 语法编写，完整 Godot headless 验收需在安装 Godot 4 的开发机执行。
 
-## 非目标
+### M27 事件分发重构与连接/玩家测试覆盖：完成
 
-- 多数据中心和超大规模集群治理。
-- 内置活动平台、运营报表平台或脚本引擎。
-- 把具体游戏数值和内容写死在 Go 运行时代码中。
+- 移除 `eventDispatchMu` 和 `pendingEvents` 暂存层，`emitEventLocked` 直接向事件通道发送。
+- 删除 `flushPendingEventsAfterUnlockLocked` 脆弱锁模式，消除 unlock-then-lock 契约风险。
+- 关闭路径简化，不再依赖额外的 `eventDispatchMu` 保护。
+- 新增 `CleanupStaleEntries` 和 `SetCleanupInterval` 清理过期 `swarmRevisions` 和 `threatTables` 条目，避免长期运行后 map 无界增长。
+- `connection` 包新增 9 个测试用例，覆盖创建、Send/Outbox、关闭后行为、隔离性和并发安全。
+- `player` 包新增 13 个测试用例，覆盖连接绑定、清除、位置更新和并发安全。
+- `go test ./...`、`go test -race ./...`、`go vet ./...` 全部通过。
+
+### M27 验收
+
+- `go test ./...` 通过。
+- `go test -race ./...` 通过。
+- `go vet ./...` 通过。
+
+## 非目标

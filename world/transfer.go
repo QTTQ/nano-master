@@ -93,7 +93,7 @@ func (s *Scene) takeActorTransferState(actorID string) (ActorTransferState, bool
 	delete(s.acknowledgedSequences, actorID)
 	s.clearThreatLocked(actorID)
 	s.emitEventLocked(ActorLeftEvent{ActorID: actor.ID(), Kind: actor.Kind(), X: x, Y: y})
-	s.flushPendingEventsAfterUnlockLocked()
+	s.mu.Unlock()
 	return state, true
 }
 
@@ -185,7 +185,7 @@ func (s *Scene) enterActorTransferStateLocked(state ActorTransferState, useTarge
 	s.acceptedSequences[state.ID] = state.AcceptedSequence
 	s.acknowledgedSequences[state.ID] = state.AcknowledgedSequence
 	s.enterActorLocked(actor)
-	s.flushPendingEventsAfterUnlockLocked()
+	s.mu.Unlock()
 	return actor, nil
 }
 

@@ -68,12 +68,13 @@ type Scene struct {
 	acceptedSequences map[string]uint64
 	// acknowledgedSequences 只在 Tick 消费命令后推进，客户端不能把“已入队”误认为“已结算”。
 	acknowledgedSequences map[string]uint64
-	events                chan SceneEvent
-	stopOnce              sync.Once
-	// eventDispatchMu 把对外事件投递和关闭事件流串成同一条临界区，
-	// 避免慢消费者保护逻辑和停服关闭 channel 并发交错导致乱序或 panic。
-	eventDispatchMu sync.Mutex
-	pendingEvents   []SceneEvent
+	events   chan SceneEvent
+	stopOnce sync.Once
+
+	// cleanupInterval 控制 scene 自动清理过期状态的周期；零值表示不自动清理。
+	cleanupInterval time.Duration
+	// nextCleanupTick 记录下次执行清理的 Tick 计数。
+	nextCleanupTick int64
 }
 
 // SwarmDamagedEvent 表示场景内某个怪群已经完成一次权威伤害结算。
@@ -200,10 +201,8 @@ func (s *Scene) Start(ctx context.Context) error {
 		defer ticker.Stop()
 		defer s.stopOnce.Do(func() {
 			s.mu.Lock()
-			s.eventDispatchMu.Lock()
 			s.closed = true
 			close(s.events)
-			s.eventDispatchMu.Unlock()
 			s.mu.Unlock()
 		})
 
@@ -213,6 +212,7 @@ func (s *Scene) Start(ctx context.Context) error {
 				s.processCommands()
 				s.runDrivers()
 				s.ticks.Add(1)
+				s.maybeCleanupStaleEntriesLocked()
 			case <-ctx.Done():
 				return
 			}
@@ -398,7 +398,7 @@ func (s *Scene) Enter(entity Entity) *SceneActor {
 
 	actor := newSceneActorFromEntity(entity)
 	s.enterActorLocked(actor)
-	s.flushPendingEventsAfterUnlockLocked()
+	s.mu.Unlock()
 	return actor
 }
 
@@ -417,7 +417,7 @@ func (s *Scene) EnterPlayer(ctx *player.Context) *SceneActor {
 	actor := newPlayerSceneActor(ctx)
 	s.allocatePlayerEntryLocked(actor, true)
 	s.enterActorLocked(actor)
-	s.flushPendingEventsAfterUnlockLocked()
+	s.mu.Unlock()
 	return actor
 }
 
@@ -436,7 +436,7 @@ func (s *Scene) EnterTransferredPlayer(ctx *player.Context, from *SceneActor) *S
 	actor := newTransferredPlayerSceneActor(ctx, from)
 	s.allocatePlayerEntryLocked(actor, false)
 	s.enterActorLocked(actor)
-	s.flushPendingEventsAfterUnlockLocked()
+	s.mu.Unlock()
 	return actor
 }
 
@@ -462,7 +462,7 @@ func (s *Scene) LeaveActor(actorID string) *SceneActor {
 			Y:       y,
 		})
 	}
-	s.flushPendingEventsAfterUnlockLocked()
+	s.mu.Unlock()
 	return actor
 }
 
@@ -545,7 +545,7 @@ func (s *Scene) RegisterSwarm(group *swarm.Group) error {
 		GroupID: snapshot.GroupID,
 		Anchor:  swarmAnchorPoint(snapshot),
 	})
-	s.flushPendingEventsAfterUnlockLocked()
+	s.mu.Unlock()
 	return nil
 }
 
@@ -569,7 +569,7 @@ func (s *Scene) RemoveSwarm(groupID string) {
 		GroupID: groupID,
 		Anchor:  swarmAnchorPoint(snapshot),
 	})
-	s.flushPendingEventsAfterUnlockLocked()
+	s.mu.Unlock()
 }
 
 // SwarmSnapshot 返回指定怪群的稳定快照副本。
@@ -616,7 +616,7 @@ func (s *Scene) ApplySwarmDamage(groupID string, amount int) (swarm.DamageResult
 			GroupID: groupID,
 			State:   cloneGroupSnapshot(after),
 		})
-		s.flushPendingEventsAfterUnlockLocked()
+		s.mu.Unlock()
 		return result, nil
 	}
 	s.mu.Unlock()
@@ -632,6 +632,78 @@ func (s *Scene) bumpSwarmSummaryRevisionLocked(groupID string) {
 // TickCount 返回场景已执行的 Tick 数量。
 func (s *Scene) TickCount() int64 {
 	return s.ticks.Load()
+}
+
+// SetCleanupInterval 设置场景自动清理过期状态的周期。
+// 零值表示禁用自动清理。清理操作会移除已不存在 Actor 的威胁表条目
+// 和已不存在怪群的修订号记录，避免长期运行后 map 无界增长。
+func (s *Scene) SetCleanupInterval(d time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.cleanupInterval = d
+	if d > 0 {
+		// 首次清理在下一个 cleanupInterval 后触发
+		s.nextCleanupTick = s.ticks.Load() + durationTicks(d, s.interval)
+	}
+}
+
+// CleanupStaleEntries 清理场景内已过期状态条目。
+// 当前清理以下内容：
+//   - swarmRevisions：移除已不存在的怪群对应的修订号
+//   - threatTables：移除已不存在的 Actor 对应的威胁条目
+//
+// 这个方法可以在场景外由运行时定期调用，也可以由 SetCleanupInterval 自动触发。
+func (s *Scene) CleanupStaleEntries() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.cleanupStaleEntriesLocked()
+}
+
+// maybeCleanupStaleEntriesLocked 在 scene Tick 末尾检查是否需要执行过期状态清理。
+// 只有在 cleanupInterval 已设置且当前 Tick 达到清理阈值时才会执行。
+func (s *Scene) maybeCleanupStaleEntriesLocked() {
+	s.mu.Lock()
+	interval := s.cleanupInterval
+	next := s.nextCleanupTick
+	s.mu.Unlock()
+
+	if interval <= 0 {
+		return
+	}
+	if s.ticks.Load() < next {
+		return
+	}
+
+	s.mu.Lock()
+	s.cleanupStaleEntriesLocked()
+	s.nextCleanupTick = s.ticks.Load() + durationTicks(interval, s.interval)
+	s.mu.Unlock()
+}
+
+func (s *Scene) cleanupStaleEntriesLocked() {
+
+	// 清理 swarmRevisions：只保留仍存在于场景中的怪群
+	for groupID := range s.swarmRevisions {
+		if _, exists := s.swarms[groupID]; !exists {
+			delete(s.swarmRevisions, groupID)
+		}
+	}
+
+	// 清理 threatTables：移除所有引用已不存在 Actor 的条目
+	for ownerID, table := range s.threatTables {
+		if _, exists := s.actors[ownerID]; !exists && len(table) == 0 {
+			delete(s.threatTables, ownerID)
+			continue
+		}
+		for targetID := range table {
+			if _, exists := s.actors[targetID]; !exists {
+				delete(table, targetID)
+			}
+		}
+		if len(table) == 0 {
+			delete(s.threatTables, ownerID)
+		}
+	}
 }
 
 // PlayerCount 返回当前场景内玩家数量。
@@ -771,7 +843,7 @@ func (s *Scene) EmitCastStarted(casterID, targetID, skillID string, castTime tim
 		CastTime:            castTime.Milliseconds(),
 		CompleteAtUnixMilli: completeAt.UnixMilli(),
 	})
-	s.flushPendingEventsAfterUnlockLocked()
+	s.mu.Unlock()
 }
 
 // EmitCastInterrupted 发出一条施法中断事件。
@@ -795,7 +867,7 @@ func (s *Scene) EmitCastInterrupted(casterID, targetID, skillID, reason string) 
 		SkillID:    skillID,
 		Reason:     reason,
 	})
-	s.flushPendingEventsAfterUnlockLocked()
+	s.mu.Unlock()
 }
 
 // EmitCastCompleted 发出一条施法完成事件。
@@ -819,7 +891,7 @@ func (s *Scene) EmitCastCompleted(casterID, targetID, skillID string, completedA
 		SkillID:     skillID,
 		CompletedAt: completedAt,
 	})
-	s.flushPendingEventsAfterUnlockLocked()
+	s.mu.Unlock()
 }
 
 // PendingCommandCount 返回当前等待处理的命令数量。
@@ -1249,7 +1321,7 @@ func (s *Scene) processCommands() {
 					})
 				}
 			}
-			s.flushPendingEventsAfterUnlockLocked()
+			s.mu.Unlock()
 			if cmd.sequence > s.acknowledgedSequences[cmd.actorID] {
 				s.acknowledgedSequences[cmd.actorID] = cmd.sequence
 			}
@@ -1301,7 +1373,7 @@ func (s *Scene) ApplyEffectDamage(sourceID, targetID, effectID string, damage in
 		s.mu.Unlock()
 		return
 	}
-	s.flushPendingEventsAfterUnlockLocked()
+	s.mu.Unlock()
 }
 
 // ApplyEffectHealing 直接在场景内落一次持续治疗。
@@ -1322,7 +1394,7 @@ func (s *Scene) ApplyEffectHealing(sourceID, targetID, effectID string, amount i
 		EffectID: effectID,
 		Amount:   amount,
 	})
-	s.flushPendingEventsAfterUnlockLocked()
+	s.mu.Unlock()
 }
 
 func (s *Scene) enterActorLocked(actor *SceneActor) {
@@ -1693,22 +1765,11 @@ func (s *Scene) emitEventLocked(event Event) {
 		Event:   event,
 	}
 	s.recordEventWindowLocked(update)
-	s.pendingEvents = append(s.pendingEvents, update)
-}
-
-func (s *Scene) flushPendingEventsAfterUnlockLocked() {
-	s.eventDispatchMu.Lock()
-	pending := append([]SceneEvent(nil), s.pendingEvents...)
-	s.pendingEvents = nil
-	s.mu.Unlock()
-	for _, update := range pending {
-		select {
-		case s.events <- update:
-		default:
-			s.droppedEvents.Add(1)
-		}
+	select {
+	case s.events <- update:
+	default:
+		s.droppedEvents.Add(1)
 	}
-	s.eventDispatchMu.Unlock()
 }
 
 func (s *Scene) recordEventWindowLocked(event SceneEvent) {
