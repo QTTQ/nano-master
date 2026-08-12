@@ -14,6 +14,7 @@ let autoAttack = false;
 let keys = {};
 let damageNumbers = [];
 let moveTimer = 0;
+let moveTarget = null; // {x, y} 鼠标点击移动目标
 let autoAttackInterval = null;
 let cooldowns = {};
 let eventSource = null;
