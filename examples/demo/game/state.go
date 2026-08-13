@@ -104,6 +104,9 @@ type PlayerData struct {
 	TargetID   string  `json:"targetId,omitempty"`
 	AutoAttack bool    `json:"autoAttack"`
 	Online     bool    `json:"online"`
+
+	// 出生保护（剩余 tick 数），保护期内怪物不会攻击
+	SpawnProtectionTicks int64 `json:"-"`
 }
 
 // EffectiveAttack 计算含装备加成的攻击值

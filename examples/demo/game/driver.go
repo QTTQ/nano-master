@@ -25,15 +25,21 @@ func (d *monsterAIDriver) Tick(scene *world.Scene) {
 	gs := d.gs
 	now := scene.TickCount()
 
-	// 玩家 MP 自动回复（每 5 tick 回 1 MP = 4 MP/s）
-	if now%5 == 0 {
-		for _, p := range gs.players {
-			if p.Online && p.MP < p.MaxMP {
-				p.MP++
-				if p.MP >= p.MaxMP {
-					p.MP = p.MaxMP
-				}
+	// 玩家 MP 自动回复 & 出生保护递减
+	for _, p := range gs.players {
+		if !p.Online {
+			continue
+		}
+		// MP 自动回复（每 5 tick 回 1 MP = 4 MP/s）
+		if now%5 == 0 && p.MP < p.MaxMP {
+			p.MP++
+			if p.MP >= p.MaxMP {
+				p.MP = p.MaxMP
 			}
+		}
+		// 出生保护递减
+		if p.SpawnProtectionTicks > 0 {
+			p.SpawnProtectionTicks--
 		}
 	}
 
@@ -49,11 +55,11 @@ func (d *monsterAIDriver) Tick(scene *world.Scene) {
 
 		def := gs.monsterDefs[m.Kind]
 
-		// 查找最近的在线玩家
+		// 查找最近的在线玩家（跳过出生保护期内的玩家）
 		nearestPlayer := ""
 		nearestDist := aggroRange + 1
 		for _, p := range gs.players {
-			if !p.Online {
+			if !p.Online || p.SpawnProtectionTicks > 0 {
 				continue
 			}
 			dx := p.X - m.X
@@ -85,9 +91,9 @@ func (d *monsterAIDriver) Tick(scene *world.Scene) {
 					m.X = nx
 					m.Y = ny
 				}
-				gs.broadcast <- &ServerEvent{Type: "monster_move", Data: map[string]interface{}{
+				gs.broadcastEvent(&ServerEvent{Type: "monster_move", Data: map[string]interface{}{
 					"id": m.ID, "x": m.X, "y": m.Y,
-				}}
+				}})
 			}
 		} else {
 			// 巡逻
@@ -112,9 +118,9 @@ func (d *monsterAIDriver) Tick(scene *world.Scene) {
 			if gs.canWalkFloat(nx, ny) {
 				m.X = nx
 				m.Y = ny
-				gs.broadcast <- &ServerEvent{Type: "monster_move", Data: map[string]interface{}{
+				gs.broadcastEvent(&ServerEvent{Type: "monster_move", Data: map[string]interface{}{
 					"id": m.ID, "x": m.X, "y": m.Y,
-				}}
+				}})
 			}
 		}
 	}
@@ -128,10 +134,13 @@ func (d *monsterAIDriver) respawnMonster(scene *world.Scene, m *MonsterState, ex
 	m.TargetID = ""
 	extra.RespawnAt = 0
 
-	// 在框架 Scene 中重新创建怪物 Actor
-	scene.Enter(world.NewMonster(m.ID, int(m.X), int(m.Y), m.MaxHP))
+	// 在框架 Scene 中复活怪物 Actor（actor 死亡后仍存在，需 revive）
+	if actor := scene.Actor(m.ID); actor != nil {
+		actor.Revive()
+		actor.SetPosition(int(m.X), int(m.Y))
+	}
 
-	d.gs.broadcast <- &ServerEvent{Type: "monster_spawn", Data: m}
+	d.gs.broadcastEvent(&ServerEvent{Type: "monster_spawn", Data: m})
 }
 
 func (d *monsterAIDriver) monsterAttackPlayer(scene *world.Scene, m *MonsterState, p *PlayerData, def *MonsterDef) {

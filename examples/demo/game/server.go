@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"math/rand"
 	"sync"
 	"time"
@@ -139,7 +140,7 @@ func (gs *GameServer) onActorAttacked(e world.ActorAttackedEvent) {
 	if actor != nil {
 		maxHP = actor.MaxHealth()
 	}
-	gs.broadcast <- &ServerEvent{
+	gs.broadcastEvent(&ServerEvent{
 		Type: "entity_damage",
 		Data: map[string]interface{}{
 			"targetId": e.TargetID,
@@ -149,11 +150,26 @@ func (gs *GameServer) onActorAttacked(e world.ActorAttackedEvent) {
 			"sourceId": e.AttackerID,
 			"skillId":  e.SkillID,
 		},
+	})
+
+	// 同步玩家 HP
+	if e.TargetKind == world.ActorKindPlayer {
+		if p, ok := gs.players[e.TargetID]; ok {
+			p.HP = e.RemainingHealth
+			if p.HP < 0 {
+				p.HP = 0
+			}
+		}
 	}
 
 	// 怪物死亡时，由攻击者获得经验/金币/掉落
 	if e.TargetKind == world.ActorKindMonster && e.RemainingHealth <= 0 {
 		gs.monsterDeathBy(e.TargetID, e.AttackerID)
+	}
+
+	// 玩家死亡时处理复活
+	if e.TargetKind == world.ActorKindPlayer && e.RemainingHealth <= 0 {
+		gs.playerDeath(gs.players[e.TargetID])
 	}
 }
 
@@ -163,9 +179,9 @@ func (gs *GameServer) onActorDied(e world.ActorDiedEvent) {
 		m.Alive = false
 		if extra, ok := gs.monsterExtra[e.ActorID]; ok {
 			extra.RespawnAt = gs.scene.TickCount() + monsterRespawnTicks
-			gs.broadcast <- &ServerEvent{Type: "entity_death", Data: map[string]interface{}{
+			gs.broadcastEvent(&ServerEvent{Type: "entity_death", Data: map[string]interface{}{
 				"id": e.ActorID,
-			}}
+			}})
 		}
 	}
 }
@@ -192,9 +208,9 @@ func (gs *GameServer) monsterDeathBy(monsterID, attackerID string) {
 
 	// 金币
 	p.Gold += def.GoldReward
-	gs.broadcast <- &ServerEvent{Type: "gold_gain", Data: map[string]interface{}{
+	gs.broadcastEvent(&ServerEvent{Type: "gold_gain", Data: map[string]interface{}{
 		"playerId": p.ID, "gold": def.GoldReward, "total": p.Gold,
-	}}
+	}})
 
 	// 掉落物
 	for _, entry := range def.DropTable {
@@ -206,12 +222,12 @@ func (gs *GameServer) monsterDeathBy(monsterID, attackerID string) {
 				X: m.X, Y: m.Y,
 				PickupAt: gs.scene.TickCount() + 5,
 			}
-			gs.broadcast <- &ServerEvent{Type: "drop_appear", Data: map[string]interface{}{
+			gs.broadcastEvent(&ServerEvent{Type: "drop_appear", Data: map[string]interface{}{
 				"id": dropID, "itemId": entry.ItemID,
 				"x": m.X, "y": m.Y,
 				"itemName": gs.itemDefs[entry.ItemID].Name,
 				"color":    gs.itemDefs[entry.ItemID].Color,
-			}}
+			}})
 		}
 	}
 }
@@ -233,22 +249,24 @@ func (gs *GameServer) canWalkFloat(x, y float64) bool {
 // createPlayer 创建新玩家
 func (gs *GameServer) createPlayer(id, name string) *PlayerData {
 	// 创建框架 Actor
+	spawnX, spawnY := 1.0, 10.0
 	actor := gs.scene.Enter(world.PlayerEntity(id))
 	if actor != nil {
-		actor.SetPosition(5, 8)
+		actor.SetPosition(int(spawnX), int(spawnY))
 	}
 
 	p := &PlayerData{
 		ID: id, Name: name,
-		X: 5, Y: 8,
+		X: spawnX, Y: spawnY,
 		HP: 100, MaxHP: 100,
 		MP: 50, MaxMP: 50,
 		Level: 1, Exp: 0, ExpNext: levelTable[1].ExpNeeded,
 		Gold: 0, Attack: 5, Defense: 2, Speed: 0.08,
-		Online: true,
+		Online:              true,
+		SpawnProtectionTicks: 120, // 6秒出生保护
 	}
 	gs.players[id] = p
-	gs.broadcast <- &ServerEvent{Type: "player_enter", Data: p}
+	gs.broadcastEvent(&ServerEvent{Type: "player_enter", Data: p})
 	return p
 }
 
@@ -267,9 +285,9 @@ func (gs *GameServer) handleMove(p *PlayerData, dx, dy float64) {
 		actor.SetPosition(int(nx), int(ny))
 	}
 
-	gs.broadcast <- &ServerEvent{Type: "entity_move", Data: map[string]interface{}{
+	gs.broadcastEvent(&ServerEvent{Type: "entity_move", Data: map[string]interface{}{
 		"id": p.ID, "x": p.X, "y": p.Y,
-	}}
+	}})
 }
 
 // handleAttack 处理玩家攻击
@@ -312,9 +330,9 @@ func (gs *GameServer) handleSkill(p *PlayerData, skillID, targetID string) {
 		return
 	}
 	if p.MP < skill.MPCost {
-		gs.broadcast <- &ServerEvent{Type: "notification", Data: map[string]string{
+		gs.broadcastEvent(&ServerEvent{Type: "notification", Data: map[string]string{
 			"text": "魔力不足！",
-		}}
+		}})
 		return
 	}
 
@@ -330,9 +348,9 @@ func (gs *GameServer) handleSkill(p *PlayerData, skillID, targetID string) {
 	}
 
 	p.MP -= skill.MPCost
-	gs.broadcast <- &ServerEvent{Type: "mp_update", Data: map[string]interface{}{
+	gs.broadcastEvent(&ServerEvent{Type: "mp_update", Data: map[string]interface{}{
 		"playerId": p.ID, "mp": p.MP, "maxMP": p.MaxMP,
-	}}
+	}})
 	atk := p.EffectiveAttack(gs.itemDefs)
 	damage := skill.Damage + atk/2 - monsterDefs[target.Kind].Defense
 	if damage < 1 {
@@ -349,9 +367,9 @@ func (gs *GameServer) handleSkill(p *PlayerData, skillID, targetID string) {
 // addExp 增加玩家经验并检查升级
 func (gs *GameServer) addExp(p *PlayerData, amount int) {
 	p.Exp += amount
-	gs.broadcast <- &ServerEvent{Type: "exp_gain", Data: map[string]interface{}{
+	gs.broadcastEvent(&ServerEvent{Type: "exp_gain", Data: map[string]interface{}{
 		"playerId": p.ID, "exp": amount, "total": p.Exp, "expNext": p.ExpNext,
-	}}
+	}})
 
 	for p.Level < len(gs.levelTable)-1 && p.Exp >= p.ExpNext {
 		p.Level++
@@ -367,14 +385,14 @@ func (gs *GameServer) addExp(p *PlayerData, amount int) {
 		} else {
 			p.ExpNext = 999999
 		}
-		gs.broadcast <- &ServerEvent{Type: "level_up", Data: map[string]interface{}{
+		gs.broadcastEvent(&ServerEvent{Type: "level_up", Data: map[string]interface{}{
 			"playerId": p.ID, "level": p.Level,
 			"maxHP": p.MaxHP, "maxMP": p.MaxMP,
 			"attack": p.Attack, "defense": p.Defense,
-		}}
-		gs.broadcast <- &ServerEvent{Type: "notification", Data: map[string]string{
+		}})
+		gs.broadcastEvent(&ServerEvent{Type: "notification", Data: map[string]string{
 			"text": "升级！你已达到 " + itoa(p.Level) + " 级！",
-		}}
+		}})
 	}
 }
 
@@ -398,13 +416,13 @@ func (gs *GameServer) handlePickup(p *PlayerData, dropID string) {
 	item := gs.itemDefs[d.ItemID]
 	p.Gold += item.Price / 2
 
-	gs.broadcast <- &ServerEvent{Type: "drop_pickup", Data: map[string]interface{}{
+	gs.broadcastEvent(&ServerEvent{Type: "drop_pickup", Data: map[string]interface{}{
 		"id": dropID, "playerId": p.ID,
 		"itemName": item.Name, "gold": item.Price / 2,
-	}}
-	gs.broadcast <- &ServerEvent{Type: "notification", Data: map[string]string{
+	}})
+	gs.broadcastEvent(&ServerEvent{Type: "notification", Data: map[string]string{
 		"text": "拾取了 " + item.Name + "（出售 " + itoa(item.Price/2) + " 金币）",
-	}}
+	}})
 }
 
 // handleEquip 处理装备物品
@@ -423,12 +441,12 @@ func (gs *GameServer) handleEquip(p *PlayerData, itemID string) {
 	default:
 		return
 	}
-	gs.broadcast <- &ServerEvent{Type: "equip_change", Data: map[string]interface{}{
+	gs.broadcastEvent(&ServerEvent{Type: "equip_change", Data: map[string]interface{}{
 		"playerId": p.ID, "slot": string(item.Category), "itemId": itemID,
-	}}
-	gs.broadcast <- &ServerEvent{Type: "notification", Data: map[string]string{
+	}})
+	gs.broadcastEvent(&ServerEvent{Type: "notification", Data: map[string]string{
 		"text": "装备了 " + item.Name,
-	}}
+	}})
 }
 
 // handleUnequip 处理卸下装备
@@ -441,30 +459,31 @@ func (gs *GameServer) handleUnequip(p *PlayerData, slot string) {
 	case SlotAccessory:
 		p.Accessory = ""
 	}
-	gs.broadcast <- &ServerEvent{Type: "equip_change", Data: map[string]interface{}{
+	gs.broadcastEvent(&ServerEvent{Type: "equip_change", Data: map[string]interface{}{
 		"playerId": p.ID, "slot": slot, "itemId": "",
-	}}
+	}})
 }
 
 // playerDeath 处理玩家死亡
 func (gs *GameServer) playerDeath(p *PlayerData) {
 	p.HP = p.MaxHP / 2
-	p.X = 5
-	p.Y = 8
+	p.X = 1.0
+	p.Y = 10.0
+	p.SpawnProtectionTicks = 120 // 6秒复活保护
 
 	// 同步框架 Actor 位置
 	if actor := gs.scene.Actor(p.ID); actor != nil {
-		actor.SetPosition(5, 8)
+		actor.SetPosition(1, 10)
 		actor.SetHealth(p.HP)
 	}
 
-	gs.broadcast <- &ServerEvent{Type: "player_death", Data: map[string]interface{}{
+	gs.broadcastEvent(&ServerEvent{Type: "player_death", Data: map[string]interface{}{
 		"playerId": p.ID, "x": p.X, "y": p.Y,
 		"hp": p.HP, "maxHp": p.MaxHP,
-	}}
-	gs.broadcast <- &ServerEvent{Type: "notification", Data: map[string]string{
+	}})
+	gs.broadcastEvent(&ServerEvent{Type: "notification", Data: map[string]string{
 		"text": "你已阵亡，在出生点复活！",
-	}}
+	}})
 }
 
 // subscribeEvents 为玩家创建事件订阅通道
@@ -486,8 +505,22 @@ func (gs *GameServer) unsubscribeEvents(playerID string) {
 	}
 }
 
+// broadcastEvent 非阻塞发送事件到广播通道
+func (gs *GameServer) broadcastEvent(ev *ServerEvent) {
+	select {
+	case gs.broadcast <- ev:
+	default:
+	}
+}
+
 // dispatchEvents 将广播事件分发给所有在线玩家
 func (gs *GameServer) dispatchEvents() {
+	defer func() {
+		if r := recover(); r != nil {
+			fmt.Printf("[WARNING] dispatchEvents panic: %v\n", r)
+		}
+	}()
+
 	gs.subMu.Lock()
 	subs := make(map[string]chan *ServerEvent, len(gs.eventSubs))
 	for k, v := range gs.eventSubs {

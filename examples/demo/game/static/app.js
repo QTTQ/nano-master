@@ -144,6 +144,11 @@ function handleEvent(ev) {
       if (monsters[ev.data.id]) {
         monsters[ev.data.id].alive = false;
       }
+      // 如果当前选中的怪物死亡，自动选择最近的下一个活着的怪物
+      if (targetMonster && targetMonster.id === ev.data.id) {
+        targetMonster = null;
+        autoSelectNextTarget();
+      }
       if (ev.data.expGain) {
         addNotification(`+${ev.data.expGain} 经验`);
       }
@@ -156,6 +161,18 @@ function handleEvent(ev) {
       break;
     case 'monster_spawn':
       monsters[ev.data.id] = ev.data;
+      // 如果当前选中的怪物已重生，更新引用
+      if (targetMonster && targetMonster.id === ev.data.id && !targetMonster.alive) {
+        targetMonster = ev.data;
+        document.getElementById('monster-info').textContent =
+          `${monsterDefName(ev.data.kind)} HP: ${ev.data.hp}/${ev.data.maxHP}`;
+      }
+      // 如果自动攻击开启但无目标，选中这个重生怪物
+      if (autoAttack && !targetMonster && player) {
+        targetMonster = ev.data;
+        document.getElementById('monster-info').textContent =
+          `${monsterDefName(ev.data.kind)} HP: ${ev.data.hp}/${ev.data.maxHP}`;
+      }
       break;
     case 'drop_appear':
       drops[ev.data.id] = ev.data;
@@ -244,30 +261,42 @@ function setupInput() {
     }
   });
   document.addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
-  canvas.addEventListener('click', e => {
+  canvas.addEventListener('mousedown', e => {
     const worldPos = screenToWorld(e.clientX, e.clientY);
-    const clicked = findMonsterAt(worldPos.x, worldPos.y);
-    if (clicked && clicked.alive) {
-      targetMonster = clicked;
-      document.getElementById('monster-info').textContent =
-        `${monsterDefName(clicked.kind)} HP: ${clicked.hp}/${clicked.maxHP}`;
-      if (autoAttack) {
-        sendAction('attack', { targetId: targetMonster.id });
+    if (e.button === 0) {
+      // 左键：确定目标（选择怪物 / 取消选择）
+      const clicked = findMonsterAt(worldPos.x, worldPos.y);
+      if (clicked && clicked.alive) {
+        targetMonster = clicked;
+        document.getElementById('monster-info').textContent =
+          `${monsterDefName(clicked.kind)} HP: ${clicked.hp}/${clicked.maxHP}`;
+      } else {
+        targetMonster = null;
+        document.getElementById('monster-info').textContent = '';
+      }
+    } else if (e.button === 2) {
+      // 右键：移动
+      e.preventDefault();
+      // 检查附近是否有掉落物，优先拾取
+      let nearestDrop = null, nearestDropDist = 3;
+      for (const id in drops) {
+        const d = drops[id];
+        const dx = d.x - worldPos.x, dy = d.y - worldPos.y;
+        const dist = Math.sqrt(dx*dx + dy*dy);
+        if (dist < nearestDropDist) { nearestDropDist = dist; nearestDrop = d; }
+      }
+      if (nearestDrop) {
+        sendAction('pickup', { dropId: nearestDrop.id });
+        return;
+      }
+      // 移动到目标位置
+      if (player && canWalk(worldPos.x, worldPos.y)) {
+        moveTarget = { x: worldPos.x, y: worldPos.y };
       }
     }
   });
-  canvas.addEventListener('contextmenu', e => {
-    e.preventDefault();
-    const worldPos = screenToWorld(e.clientX, e.clientY);
-    let nearest = null, nearestDist = 3;
-    for (const id in drops) {
-      const d = drops[id];
-      const dx = d.x - worldPos.x, dy = d.y - worldPos.y;
-      const dist = Math.sqrt(dx*dx + dy*dy);
-      if (dist < nearestDist) { nearestDist = dist; nearest = d; }
-    }
-    if (nearest) sendAction('pickup', { dropId: nearest.id });
-  });
+  // 阻止浏览器默认右键菜单
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
   document.querySelectorAll('.skill-btn').forEach(btn => {
     btn.addEventListener('click', () => useSkill(btn.dataset.skill));
   });
@@ -295,8 +324,22 @@ function toggleAutoAttack() {
   sendAction('auto_attack', { autoAttack, targetId: targetMonster ? targetMonster.id : '' });
   if (autoAttack) {
     autoAttackInterval = setInterval(() => {
+      // 如果当前无目标或目标已死，自动选择最近的活着的怪物
+      if ((!targetMonster || !targetMonster.alive) && player) {
+        autoSelectNextTarget();
+      }
       if (targetMonster && targetMonster.alive && player) {
-        sendAction('attack', { targetId: targetMonster.id });
+        const dx = targetMonster.x - player.x;
+        const dy = targetMonster.y - player.y;
+        const dist = dx*dx + dy*dy;
+        if (dist > 4.0) {
+          // 超出攻击范围，自动移动向目标
+          moveTarget = { x: targetMonster.x, y: targetMonster.y };
+        } else {
+          // 在攻击范围内，停止移动并攻击
+          moveTarget = null;
+          sendAction('attack', { targetId: targetMonster.id });
+        }
       }
     }, 500);
   } else {
@@ -331,35 +374,63 @@ function findMonsterAt(wx, wy) {
   return nearest;
 }
 
+// 自动选择下一个最近的活着的怪物
+function autoSelectNextTarget() {
+  let nearest = null, nearestDist = 20;
+  for (const id in monsters) {
+    const m = monsters[id];
+    if (!m.alive || !player) continue;
+    const dx = m.x - player.x;
+    const dy = m.y - player.y;
+    const dist = Math.sqrt(dx*dx + dy*dy);
+    if (dist < nearestDist) {
+      nearestDist = dist;
+      nearest = m;
+    }
+  }
+  if (nearest) {
+    targetMonster = nearest;
+    document.getElementById('monster-info').textContent =
+      `${monsterDefName(nearest.kind)} HP: ${nearest.hp}/${nearest.maxHP}`;
+  }
+}
+
 function canWalk(x, y) {
   if (x < 0 || x >= mapWidth || y < 0 || y >= mapHeight) return false;
   const t = mapTiles[Math.floor(y)][Math.floor(x)];
-  return t !== 1 && t !== 3; // 1=water, 3=wall
+  return t !== 1 && t !== 4; // 1=water, 4=wall
 }
 
-// --- 移动输入 ---
+// --- 移动输入（鼠标点击移动） ---
 function processInput() {
-  let dx = 0, dy = 0;
-  if (keys['w'] || keys['arrowup']) dy = -1;
-  if (keys['s'] || keys['arrowdown']) dy = 1;
-  if (keys['a'] || keys['arrowleft']) dx = -1;
-  if (keys['d'] || keys['arrowright']) dx = 1;
+  if (!player || !moveTarget) return;
 
-  if (dx !== 0 || dy !== 0) {
-    const len = Math.sqrt(dx*dx + dy*dy);
-    dx /= len; dy /= len;
-    moveTimer++;
-    if (moveTimer % 2 === 0) {
-      const speed = player ? player.speed * 1.5 : 0.08;
-      const nx = player.x + dx * speed;
-      const ny = player.y + dy * speed;
-      if (!canWalk(nx, ny)) return;
-      // 本地乐观更新，确保即时响应
-      player.x = nx;
-      player.y = ny;
-      sendAction('move', { dx: dx * speed, dy: dy * speed });
-    }
+  const dx = moveTarget.x - player.x;
+  const dy = moveTarget.y - player.y;
+  const dist = Math.sqrt(dx * dx + dy * dy);
+
+  if (dist < 0.15) {
+    // 到达目标点
+    moveTarget = null;
+    return;
   }
+
+  const speed = player.speed * 1.5;
+  const stepX = (dx / dist) * speed;
+  const stepY = (dy / dist) * speed;
+  const nx = player.x + stepX;
+  const ny = player.y + stepY;
+
+  if (!canWalk(nx, ny)) {
+    // 碰到障碍物，停止移动
+    moveTarget = null;
+    return;
+  }
+
+  // 本地乐观更新
+  player.x = nx;
+  player.y = ny;
+  sendAction('move', { dx: stepX, dy: stepY });
 }
 
 // --- 渲染 ---
