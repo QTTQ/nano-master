@@ -83,6 +83,14 @@ type SyncSwarmState struct {
 	Revisions     SwarmSyncRevisions   `json:"revisions"`
 }
 
+// SceneSyncView 表示一次同步轮次内可复用的场景同步视图。
+// 同一次事件派发中的所有观察者共享同一份视图，既避免按观察者重复复制和排序全场景对象，
+// 也保证同一事件下各观察者读到的是同一个场景快照。
+type SceneSyncView struct {
+	Actors []SyncActorState
+	Swarms []SyncSwarmState
+}
+
 // ActorSnapshot 表示快照中的 Actor 状态。
 type ActorSnapshot struct {
 	ActorID string    `json:"actorId"`

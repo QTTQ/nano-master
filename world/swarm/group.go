@@ -190,6 +190,25 @@ func (g *Group) Snapshot() GroupSnapshot {
 	}
 }
 
+// SyncSummary 返回怪群对外同步所需的最小摘要。
+// 它与 Snapshot 的区别是不构造单位明细：观察者同步只消费存活数、行为态和刷新点，
+// 在怪潮场景里按群复制一份用不到的 Units 属于纯浪费。
+func (g *Group) SyncSummary() SyncSummary {
+	if g == nil {
+		return SyncSummary{}
+	}
+
+	aliveCount := g.aliveCount()
+	return SyncSummary{
+		GroupID:       g.groupID,
+		SpawnPoints:   clonePoints(g.spawnPoints),
+		AliveCount:    aliveCount,
+		TotalCount:    len(g.units),
+		Behavior:      g.behavior,
+		BehaviorState: sanitizeBehaviorState(g.behaviorState, aliveCount),
+	}
+}
+
 func validateConfig(cfg Config) error {
 	if cfg.GroupID == "" {
 		return errEmptyGroupID

@@ -76,7 +76,8 @@ func (c *sceneSyncCollector) resetToScene(scene *world.Scene) {
 
 	c.state = newObserverSyncState(c.observerID)
 	observerX, observerY, observerVisible := sceneSyncObserverPosition(scene, c.observerID)
-	for _, actor := range scene.SyncActors() {
+	view := scene.SyncView()
+	for _, actor := range view.Actors {
 		if actor.ActorID == "" || actor.ActorID == c.observerID {
 			continue
 		}
@@ -88,7 +89,7 @@ func (c *sceneSyncCollector) resetToScene(scene *world.Scene) {
 		}
 		c.state.MarkSent(actor.ActorID, c.classifyLayer(scene, observerX, observerY, actor.X, actor.Y), worldActorRevisions(actor.Revisions))
 	}
-	for _, swarmState := range scene.SyncSwarms() {
+	for _, swarmState := range view.Swarms {
 		layer, ok := c.classifySwarmLayer(scene, observerVisible, observerX, observerY, swarmState)
 		if !ok {
 			continue

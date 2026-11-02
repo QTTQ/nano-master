@@ -84,6 +84,17 @@ type GroupSnapshot struct {
 	BehaviorState BehaviorState
 }
 
+// SyncSummary 表示怪群对外同步所需的最小摘要。
+// 与 GroupSnapshot 的区别是不展开 Units，专门服务于每帧按观察者读取的只读同步路径。
+type SyncSummary struct {
+	GroupID       string
+	SpawnPoints   []Point
+	AliveCount    int
+	TotalCount    int
+	Behavior      BehaviorConfig
+	BehaviorState BehaviorState
+}
+
 // DamageResult 描述一次群体受伤后的结果摘要。
 // 上层先只关心击杀数量和剩余存活数，避免过早扩大结算面。
 type DamageResult struct {

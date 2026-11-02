@@ -19,7 +19,7 @@ func TestSceneSyncCollectorBuildsEnterAndUpdateFrames(t *testing.T) {
 
 	collector := newSceneSyncCollector("observer", SceneSyncConfig{})
 
-	first, ok := collector.BuildFrame(scene)
+	first, ok := collector.BuildFrame(scene, scene.SyncView())
 	if !ok {
 		t.Fatal("expected first frame to be emitted")
 	}
@@ -33,13 +33,13 @@ func TestSceneSyncCollectorBuildsEnterAndUpdateFrames(t *testing.T) {
 		t.Fatalf("expected first frame to only contain enter payload, got %+v", first)
 	}
 
-	if empty, ok := collector.BuildFrame(scene); ok {
+	if empty, ok := collector.BuildFrame(scene, scene.SyncView()); ok {
 		t.Fatalf("expected unchanged scene to skip empty frame, got %+v", empty)
 	}
 
 	target.Move(1, 0)
 
-	second, ok := collector.BuildFrame(scene)
+	second, ok := collector.BuildFrame(scene, scene.SyncView())
 	if !ok {
 		t.Fatal("expected changed actor to produce update frame")
 	}
@@ -66,14 +66,14 @@ func TestSceneSyncCollectorKeepsProtectionPayloadInUpdates(t *testing.T) {
 	target := scene.Enter(world.NewMonster("slime", 4, 6, 80))
 
 	collector := newSceneSyncCollector("observer", SceneSyncConfig{})
-	if _, ok := collector.BuildFrame(scene); !ok {
+	if _, ok := collector.BuildFrame(scene, scene.SyncView()); !ok {
 		t.Fatal("expected bootstrap frame to be emitted")
 	}
 
 	target.SetBarrier(15)
 	target.SetShield(9)
 
-	frame, ok := collector.BuildFrame(scene)
+	frame, ok := collector.BuildFrame(scene, scene.SyncView())
 	if !ok {
 		t.Fatal("expected protection change to emit update frame")
 	}
@@ -117,7 +117,7 @@ func TestSceneSyncCollectorFlagsEventWindowMissWithoutAdvancingCursor(t *testing
 	scene.Enter(world.NewMonster("slime", 4, 6, 80))
 
 	collector := newSceneSyncCollector("observer", SceneSyncConfig{})
-	if _, ok := collector.BuildFrame(scene); !ok {
+	if _, ok := collector.BuildFrame(scene, scene.SyncView()); !ok {
 		t.Fatal("expected bootstrap frame to be emitted")
 	}
 	before := collector.lastSceneVersion
@@ -127,7 +127,7 @@ func TestSceneSyncCollectorFlagsEventWindowMissWithoutAdvancingCursor(t *testing
 		scene.EmitCastStarted("slime", "", "bite", time.Second, time.UnixMilli(int64(i+1)))
 	}
 
-	if frame, ok := collector.BuildFrame(scene); ok {
+	if frame, ok := collector.BuildFrame(scene, scene.SyncView()); ok {
 		t.Fatalf("expected event window miss to avoid emitting ordinary frame, got %+v", frame)
 	}
 	method := reflect.ValueOf(collector).MethodByName("NeedsSnapshotCorrection")
@@ -152,7 +152,7 @@ func TestSceneSyncCollectorFiltersMovementEventFromEvents(t *testing.T) {
 	scene.Enter(world.NewMonster("slime", 4, 6, 80))
 
 	collector := newSceneSyncCollector("observer", SceneSyncConfig{})
-	if _, ok := collector.BuildFrame(scene); !ok {
+	if _, ok := collector.BuildFrame(scene, scene.SyncView()); !ok {
 		t.Fatal("expected bootstrap frame to be emitted")
 	}
 
@@ -166,7 +166,7 @@ func TestSceneSyncCollectorFiltersMovementEventFromEvents(t *testing.T) {
 	waitForSceneVersionAtLeast(t, scene, 3)
 	scene.EmitCastStarted("slime", "", "bite", time.Second, time.UnixMilli(123))
 
-	frame, ok := collector.BuildFrame(scene)
+	frame, ok := collector.BuildFrame(scene, scene.SyncView())
 	if !ok {
 		t.Fatal("expected move and cast to emit frame")
 	}
@@ -189,7 +189,7 @@ func TestSceneSyncCollectorExposesPressureHintOnObserverFrame(t *testing.T) {
 	far.SetPosition(20, 0)
 
 	collector := newSceneSyncCollector("observer", SceneSyncConfig{})
-	frame, ok := collector.BuildFrame(scene)
+	frame, ok := collector.BuildFrame(scene, scene.SyncView())
 	if !ok {
 		t.Fatal("expected first frame to be emitted")
 	}
@@ -211,7 +211,7 @@ func TestSceneSyncCollectorMarksFarVisibleObjectsWithLayerMetadata(t *testing.T)
 	far.SetPosition(20, 0)
 
 	collector := newSceneSyncCollector("observer", SceneSyncConfig{})
-	frame, ok := collector.BuildFrame(scene)
+	frame, ok := collector.BuildFrame(scene, scene.SyncView())
 	if !ok {
 		t.Fatal("expected first frame to be emitted")
 	}
@@ -250,7 +250,7 @@ func TestSceneSyncCollectorEmitsSwarmSummaryWithoutPerUnitExpansion(t *testing.T
 	}
 
 	collector := newSceneSyncCollector("observer", SceneSyncConfig{})
-	frame, ok := collector.BuildFrame(scene)
+	frame, ok := collector.BuildFrame(scene, scene.SyncView())
 	if !ok {
 		t.Fatal("expected swarm summary to produce sync frame")
 	}
@@ -298,7 +298,7 @@ func TestSceneSyncCollectorAppliesConfiguredPressureHint(t *testing.T) {
 			HotDirtyObjectThreshold: 1,
 		},
 	})
-	frame, ok := collector.BuildFrame(scene)
+	frame, ok := collector.BuildFrame(scene, scene.SyncView())
 	if !ok {
 		t.Fatal("expected first frame to be emitted")
 	}
@@ -329,7 +329,7 @@ func TestSceneSyncCollectorEmitsSwarmSummaryUpdateOnRevisionChange(t *testing.T)
 	}
 
 	collector := newSceneSyncCollector("observer", SceneSyncConfig{})
-	if _, ok := collector.BuildFrame(scene); !ok {
+	if _, ok := collector.BuildFrame(scene, scene.SyncView()); !ok {
 		t.Fatal("expected first swarm summary frame")
 	}
 
@@ -337,7 +337,7 @@ func TestSceneSyncCollectorEmitsSwarmSummaryUpdateOnRevisionChange(t *testing.T)
 		t.Fatalf("damage swarm: %v", err)
 	}
 
-	frame, ok := collector.BuildFrame(scene)
+	frame, ok := collector.BuildFrame(scene, scene.SyncView())
 	if !ok {
 		t.Fatal("expected swarm summary update frame after damage")
 	}

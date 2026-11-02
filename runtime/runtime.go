@@ -1810,7 +1810,14 @@ func (r *Runtime) dispatchSceneEvent(zoneID, sceneID string, scene *world.Scene,
 	r.handleNavigationSceneEvent(zoneID, sceneID, event.Event)
 	legacyEnvelope := world.NewEventEnvelope(zoneID, sceneID, scene.TickCount(), event)
 	delivered := make([]string, 0, 8)
-	for _, target := range r.gateway.PlayersIn(zoneID, sceneID) {
+	players := r.gateway.PlayersIn(zoneID, sceneID)
+	// 同一次事件派发内所有观察者共享同一份场景视图：
+	// 既避免按玩家重复复制和排序整个场景，也让本次派发中各观察者基于同一个场景快照出帧。
+	var syncView world.SceneSyncView
+	if len(players) > 0 {
+		syncView = scene.SyncView()
+	}
+	for _, target := range players {
 		conn := target.Connection()
 		if conn == nil {
 			continue
@@ -1825,7 +1832,7 @@ func (r *Runtime) dispatchSceneEvent(zoneID, sceneID string, scene *world.Scene,
 		}
 
 		collector := r.ensureSceneSyncCollector(zoneID, sceneID, target.ID())
-		frame, ok := collector.BuildFrame(scene)
+		frame, ok := collector.BuildFrame(scene, syncView)
 		if !ok {
 			if collector.NeedsSnapshotCorrection() {
 				if r.hasObserverFrameWindow(zoneID, sceneID, target.ID()) {

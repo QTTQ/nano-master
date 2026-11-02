@@ -939,10 +939,14 @@ func (s *Scene) Actor(actorID string) *SceneActor {
 
 // SyncActors 返回供同步收敛器消费的稳定 Actor 视图列表。
 // 这里会在场景锁内一次性复制必要字段，避免运行时在多次读取之间看到互相不一致的中间状态。
+// 需要同时取 Actor 与怪群视图时优先用 SyncView，避免两次进锁并各自复制一遍。
 func (s *Scene) SyncActors() []SyncActorState {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	return s.syncActorsLocked()
+}
 
+func (s *Scene) syncActorsLocked() []SyncActorState {
 	actors := make([]SyncActorState, 0, len(s.actors))
 	for _, actor := range s.actors {
 		if actor == nil {
@@ -973,30 +977,42 @@ func (s *Scene) SyncActors() []SyncActorState {
 func (s *Scene) SyncSwarms() []SyncSwarmState {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	return s.syncSwarmsLocked()
+}
 
+func (s *Scene) syncSwarmsLocked() []SyncSwarmState {
 	swarms := make([]SyncSwarmState, 0, len(s.swarms))
 	for groupID, group := range s.swarms {
 		if group == nil {
 			continue
 		}
-		snapshot := group.Snapshot()
-		state := SyncSwarmState{
-			GroupID:       snapshot.GroupID,
-			AliveCount:    snapshot.AliveCount,
-			TotalCount:    snapshot.TotalCount,
-			Behavior:      snapshot.Behavior,
-			BehaviorState: snapshot.BehaviorState,
+		summary := group.SyncSummary()
+		swarms = append(swarms, SyncSwarmState{
+			GroupID:       summary.GroupID,
+			SpawnPoints:   summary.SpawnPoints,
+			AliveCount:    summary.AliveCount,
+			TotalCount:    summary.TotalCount,
+			Behavior:      summary.Behavior,
+			BehaviorState: summary.BehaviorState,
 			Revisions:     s.swarmRevisions[groupID],
-		}
-		if len(snapshot.SpawnPoints) > 0 {
-			state.SpawnPoints = append([]swarm.Point(nil), snapshot.SpawnPoints...)
-		}
-		swarms = append(swarms, state)
+		})
 	}
 	sort.Slice(swarms, func(i, j int) bool {
 		return swarms[i].GroupID < swarms[j].GroupID
 	})
 	return swarms
+}
+
+// SyncView 一次性返回当前场景的 Actor 与怪群同步视图。
+// 调用方在一次同步轮次内复用同一份视图，避免按观察者重复复制和排序整个场景；
+// 场景状态在轮次内可能继续被 Tick 改写，因此视图本身就是该时刻的一致性快照。
+func (s *Scene) SyncView() SceneSyncView {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return SceneSyncView{
+		Actors: s.syncActorsLocked(),
+		Swarms: s.syncSwarmsLocked(),
+	}
 }
 
 // FindNearestActor 返回满足类别和距离约束的最近 Actor。

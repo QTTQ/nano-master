@@ -240,7 +240,7 @@ func TestSceneSyncCollectorUsesNearestSwarmSpawnPointForVisibilityAndAnchor(t *t
 	}
 
 	collector := newSceneSyncCollector("collector-swarm-anchor-observer", SceneSyncConfig{})
-	frame, ok := collector.BuildFrame(scene)
+	frame, ok := collector.BuildFrame(scene, scene.SyncView())
 	if !ok {
 		t.Fatalf("expected swarm near second spawn point to be visible to observer")
 	}

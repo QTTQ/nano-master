@@ -48,9 +48,10 @@ func newSceneSyncCollector(observerID string, config SceneSyncConfig) *sceneSync
 	}
 }
 
-// BuildFrame 基于当前场景状态构建一帧观察者增量同步结果。
+// BuildFrame 基于当前场景状态与调用方提供的场景视图构建一帧观察者增量同步结果。
 // 首帧会把当前可见对象放进 Enter；之后只有对象进出、字段修订号变化或可见事件出现时才产出新帧。
-func (c *sceneSyncCollector) BuildFrame(scene *world.Scene) (ObserverSyncFrame, bool) {
+// 视图由调用方按同步轮次复用，因此这里不再自行读取全场景对象，避免按观察者重复复制和排序。
+func (c *sceneSyncCollector) BuildFrame(scene *world.Scene, view world.SceneSyncView) (ObserverSyncFrame, bool) {
 	if c == nil || scene == nil {
 		return ObserverSyncFrame{}, false
 	}
@@ -90,7 +91,7 @@ func (c *sceneSyncCollector) BuildFrame(scene *world.Scene) (ObserverSyncFrame, 
 	visible := make(map[string]struct{})
 	observerX, observerY, observerVisible := sceneSyncObserverPosition(scene, c.observerID)
 
-	for _, actor := range scene.SyncActors() {
+	for _, actor := range view.Actors {
 		if actor.ActorID == "" || actor.ActorID == c.observerID {
 			continue
 		}
@@ -119,7 +120,7 @@ func (c *sceneSyncCollector) BuildFrame(scene *world.Scene) (ObserverSyncFrame, 
 		}
 	}
 
-	for _, swarmState := range scene.SyncSwarms() {
+	for _, swarmState := range view.Swarms {
 		objectID := swarmObjectID(swarmState.GroupID)
 		layer, ok := c.classifySwarmLayer(scene, observerVisible, observerX, observerY, swarmState)
 		if !ok {
