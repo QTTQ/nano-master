@@ -80,6 +80,22 @@ Web 版可以体验权威寻路、怪物追击、普攻和技能、背包、邮�
 
 这个 Web Demo 是独立的 HTTP/SSE 示例，不是 Godot WebSocket Demo 的浏览器移植。若要让普通 Web 页面连接 Nano 主 WebSocket 协议，请使用 [TypeScript SDK](../sdk/cocos/README.md)，它只依赖浏览器标准 `WebSocket`。
 
+### 可选能力自检
+
+仓库还提供了两条独立验证链路，全部通过即可确认环境就绪：
+
+```bash
+# 集群/分布式：注册中心、场景服务器、网关、服务发现、心跳保活、数据转发
+go run ./examples/cluster
+
+# 存储与数据库：SQLite 持久化与事务、Redis 缓存、SQLite+Redis 组合、MySQL 原子乐观写
+go run ./examples/storage
+```
+
+- `examples/cluster` 在本机同时启动注册中心、场景服务器和网关，模拟客户端验证握手、路由与转发，无需外部依赖。
+- `examples/storage` 的 SQLite 链路无需外部服务；Redis 默认连接 `127.0.0.1:6379`（可用 `STORAGE_REDIS_ADDR` 覆盖）；提供 `STORAGE_MYSQL_DSN` 时才验证 MySQL 仓储。
+- 各能力的状态与缺口见 [能力缺口与规划方向](./roadmap_and_gaps.md)。
+
 ## 3. 启动两个玩家
 
 保持 Go 服务运行，再开两个终端：

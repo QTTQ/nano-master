@@ -87,6 +87,44 @@ metrics := transport.NewMetricsCollector(otelSink{})
 
 指标接收器运行在网络调用路径上，适配外部 SDK 时应保持非阻塞；需要批量或异步上报时，在适配器内部自行排队，不能让监控故障反向阻塞游戏收发包。
 
+## Admin 管理端点
+
+`transport.NewAdminHandler` 聚合健康检查、指标和调试信息：
+
+```go
+admin := transport.NewAdminHandler(transport.AdminConfig{
+    MetricsCollector: metrics,
+    Version:          "0.7.0",
+    StartTime:        time.Now(),
+    SceneStats: func() []transport.SceneStat {
+        // 返回当前场景统计信息
+        return []transport.SceneStat{{ID: "field", ActorCount: 42}}
+    },
+})
+
+mux := http.NewServeMux()
+mux.Handle("/health", admin)
+mux.Handle("/metrics", admin)
+mux.Handle("/debug", admin)
+```
+
+端点：
+
+- `/health`：健康检查，返回 `{"status":"ok","version":"0.7.0","uptime":...}`。
+- `/metrics`：Prometheus 文本格式指标，由 `MetricsCollector` 提供。
+- `/debug`：JSON 调试信息，包含版本、运行时长、场景统计和指标快照。
+
+## Docker 部署
+
+使用根目录 `Dockerfile` 构建生产镜像：
+
+```bash
+docker build -t nano-game-server .
+docker run -p 8080:8080 nano-game-server ./examples/demo/godot/server
+```
+
+多阶段构建，alpine 基础镜像，产物体积约 20MB。
+
 常用网络指标包括：
 
 - `transport_active_connections`

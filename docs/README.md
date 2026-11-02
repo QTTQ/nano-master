@@ -15,7 +15,9 @@
 | 开发自己的地图、怪物、技能、AI、掉落和副本 | [使用 Nano 开发游戏](./game_development.md) |
 | 查某个 Go 包或公开入口 | [API 使用索引](./api_reference.md) |
 | 加背包、邮件、经济、匹配或持久化 | [可选服务与 Runtime](./optional_services.md) |
+| 加排行榜、反作弊检测、集群部署 | [集群、安全与排行榜](./roadmap_and_gaps.md) |
 | 修改 Nano 框架本身 | [框架开发指南](./framework_development.md) |
+| 了解当前版本的能力边界和缺口 | [能力缺口与规划方向](./roadmap_and_gaps.md) |
 
 ## 推荐阅读顺序
 

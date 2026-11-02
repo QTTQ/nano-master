@@ -74,6 +74,7 @@ _ = actor
 | 副本流程状态 | `instances` |
 | 属性、技能、Buff、任务、成就 | 对应同名包 |
 | 玩家交易和拍卖 | `trade`、`auction` |
+| 排行榜 | `leaderboard` |
 
 这些服务不要放进高频 Scene Tick。Scene 只保存战斗所需的实时状态。
 

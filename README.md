@@ -13,6 +13,9 @@ Nano 是一个以 Godot 为主要客户端、以 Go 执行权威模拟的轻量�
 - 接入 Cocos Creator 或普通 Web 前端：[TypeScript SDK](./sdk/cocos/README.md)
 - 配置连接治理和监控：[网络传输治理](./docs/transport.md)
 - 开发地图、怪物、技能、AI、掉落和副本：[使用 Nano 开发游戏](./docs/game_development.md)
+- 验证集群/分布式链路：[`go run ./examples/cluster`](./docs/roadmap_and_gaps.md#1-集群与分布式)
+- 验证存储与数据库链路：[`go run ./examples/storage`](./docs/roadmap_and_gaps.md#2-存储与数据库)
+- 了解能力边界和规划方向：[能力缺口与规划方向](./docs/roadmap_and_gaps.md)
 - 全部文档导航：[Nano 文档](./docs/README.md)
 
 ## 主路径
