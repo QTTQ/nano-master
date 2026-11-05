@@ -9,9 +9,10 @@ type sceneReplayRecord struct {
 }
 
 type playerSceneSyncCollector struct {
-	zoneID    string
-	sceneID   string
-	collector *sceneSyncCollector
+	zoneID       string
+	sceneID      string
+	connectionID string
+	collector    *sceneSyncCollector
 }
 
 func sceneReplayKey(zoneID, sceneID string) string {
@@ -33,11 +34,24 @@ func (r *Runtime) ensureSceneSyncCollector(zoneID, sceneID, playerID string) *sc
 	collector := newSceneSyncCollector(playerID, r.SceneSyncConfig())
 	collector.setZoneID(zoneID)
 	r.sceneSyncCollectors.Store(playerID, &playerSceneSyncCollector{
-		zoneID:    zoneID,
-		sceneID:   sceneID,
-		collector: collector,
+		zoneID:       zoneID,
+		sceneID:      sceneID,
+		connectionID: r.playerConnectionID(playerID),
+		collector:    collector,
 	})
 	return collector
+}
+
+// playerConnectionID 返回玩家当前绑定连接的 ID，用于给收敛器标记会话归属。
+// 玩家已不在网关上时返回空串，这种收敛器只会由显式会话清理回收。
+func (r *Runtime) playerConnectionID(playerID string) string {
+	if r == nil || r.gateway == nil || playerID == "" {
+		return ""
+	}
+	if playerCtx := r.gateway.Player(playerID); playerCtx != nil {
+		return playerCtx.ConnectionID()
+	}
+	return ""
 }
 
 // deleteSceneSyncCollector 释放指定玩家的观察者收敛器。
@@ -62,6 +76,24 @@ func (r *Runtime) deleteSceneSyncCollectorIfCurrent(playerID string, collector *
 			r.sceneSyncCollectors.CompareAndDelete(playerID, entry)
 		}
 	}
+}
+
+// deleteSceneSyncCollectorForConnection 只回收属于指定连接会话的观察者收敛器。
+// 断线清理与重连可能并发，新连接重建的收敛器带有新的连接 ID，
+// 旧会话清理按连接 ID 精确匹配，不会误删刚重连建立的新实例。
+func (r *Runtime) deleteSceneSyncCollectorForConnection(playerID, connectionID string) {
+	if r == nil || playerID == "" {
+		return
+	}
+	value, ok := r.sceneSyncCollectors.Load(playerID)
+	if !ok {
+		return
+	}
+	entry, ok := value.(*playerSceneSyncCollector)
+	if !ok || entry == nil || entry.connectionID != connectionID {
+		return
+	}
+	r.sceneSyncCollectors.CompareAndDelete(playerID, entry)
 }
 
 // deleteSceneSyncCollectorsForScene 释放指定场景下所有玩家的观察者收敛器。
@@ -111,9 +143,10 @@ func (r *Runtime) resetSceneSyncCollector(zoneID, sceneID, playerID string, scen
 	collector.setFrameVersion(frameVersion)
 	collector.resetToScene(scene)
 	r.sceneSyncCollectors.Store(playerID, &playerSceneSyncCollector{
-		zoneID:    zoneID,
-		sceneID:   sceneID,
-		collector: collector,
+		zoneID:       zoneID,
+		sceneID:      sceneID,
+		connectionID: r.playerConnectionID(playerID),
+		collector:    collector,
 	})
 	return collector
 }

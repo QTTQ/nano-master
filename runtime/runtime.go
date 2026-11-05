@@ -883,7 +883,7 @@ func (r *Runtime) DisconnectPlayer(playerID string) error {
 	connectionID := playerCtx.ConnectionID()
 	if connectionID == "" {
 		r.heartbeats.Delete(playerID)
-		r.clearPlayerRuntimeState(playerID)
+		r.clearPlayerRuntimeState(playerID, connectionID)
 		return nil
 	}
 	if err := r.gateway.Disconnect(connectionID); err != nil {
@@ -891,7 +891,7 @@ func (r *Runtime) DisconnectPlayer(playerID string) error {
 	}
 	r.heartbeats.Delete(playerID)
 	// 断线后本轮会话的运行态不再可用：保留会让同一玩家反复重连时累积历史状态。
-	r.clearPlayerRuntimeState(playerID)
+	r.clearPlayerRuntimeState(playerID, connectionID)
 	return nil
 }
 
@@ -900,7 +900,9 @@ func (r *Runtime) DisconnectPlayer(playerID string) error {
 // 复活冷却与保护期如果继续保留，既会让重连复用上一轮会话数据，也会让长跑进程按会话数增长。
 // 复活落点（reviveDestinations）是业务配置，快照版本（playerSnapshotVersions）是全局单调序列，
 // 二者都不随会话清理。
-func (r *Runtime) clearPlayerRuntimeState(playerID string) {
+// connectionID 是本次断开的连接会话：[观察者收敛器]按它精确认领，
+// 只回收属于这个连接实例的那一个，避免与重连并发时误删新会话刚建立的收敛器。
+func (r *Runtime) clearPlayerRuntimeState(playerID, connectionID string) {
 	if r == nil || playerID == "" {
 		return
 	}
@@ -929,7 +931,7 @@ func (r *Runtime) clearPlayerRuntimeState(playerID string) {
 	r.clearPendingReviveDestinationKind(playerID)
 
 	// 观察者收敛器持有单场景可见集与回放窗口，重连必须重新建立。
-	r.deleteSceneSyncCollector(playerID)
+	r.deleteSceneSyncCollectorForConnection(playerID, connectionID)
 }
 
 // ConnectAuthenticatedPlayer 通过凭证完成鉴权后接入玩家。

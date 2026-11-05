@@ -136,6 +136,57 @@ func TestDisconnectPlayerClearsPlayerScopedRuntimeState(t *testing.T) {
 	}
 }
 
+// TestDisconnectCleanupKeepsCollectorFromReconnectedSession 验证旧会话的断线清理不会误删重连后的新收敛器。
+// 断线清理与重连可能并发：重连已经按新连接重建收敛器，旧会话仍按玩家 ID 直接删除就会把新实例一起干掉。
+// 这里让两者并发多轮执行，最终必须只剩新会话的收敛器。
+func TestDisconnectCleanupKeepsCollectorFromReconnectedSession(t *testing.T) {
+	r := New()
+	zoneID := "precise-claim-zone"
+	scene := world.NewScene("precise-claim-scene", time.Second)
+	zone := world.NewZone(zoneID)
+	zone.AddScene(scene)
+	r.World().AddZone(zone)
+
+	playerID := "precise-claim-player"
+	oldConn := connection.NewMemory("precise-claim-old-conn")
+	playerCtx := r.gateway.BindPlayer(oldConn, playerID)
+	playerCtx.SetLocation(zoneID, scene.ID())
+	scene.EnterPlayer(playerCtx)
+	if collector := r.ensureSceneSyncCollector(zoneID, scene.ID(), playerID); collector == nil {
+		t.Fatal("expected old session collector to be created")
+	}
+
+	// 模拟重连：新连接绑定到同一玩家，后续重建的收敛器属于新会话。
+	newConn := connection.NewMemory("precise-claim-new-conn")
+	r.gateway.BindPlayer(newConn, playerID)
+
+	const rounds = 100
+	for round := 0; round < rounds; round++ {
+		var wg sync.WaitGroup
+		var newCollector *sceneSyncCollector
+
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			r.clearPlayerRuntimeState(playerID, oldConn.ID())
+		}()
+		go func() {
+			defer wg.Done()
+			newCollector = r.resetSceneSyncCollector(zoneID, scene.ID(), playerID, scene)
+		}()
+		wg.Wait()
+
+		if newCollector == nil {
+			t.Fatalf("round %d expected reconnected collector to be created", round)
+		}
+		value, ok := r.sceneSyncCollectors.Load(playerID)
+		entry, entryOK := value.(*playerSceneSyncCollector)
+		if !ok || !entryOK || entry == nil || entry.collector != newCollector {
+			t.Fatalf("round %d expected reconnected collector to survive old session cleanup", round)
+		}
+	}
+}
+
 // TestConcurrentSceneDispatchAndDisconnectLeavesNoOrphanCollector 验证并发场景派发与断线交错时不会留下孤儿收敛器。
 // 派发会先看到玩家仍在线，再创建收敛器；断线可能恰好在这个间隙完成删除。
 // 这里通过多轮并发复现该窗口，断言最终不会残留任何按玩家存储的收敛器。
