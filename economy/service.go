@@ -223,6 +223,31 @@ func (s *Service) ConsumeFrozenCurrency(playerID, currencyID string, amount int)
 	return s.saveLocked(playerID)
 }
 
+// RestoreSnapshot 以快照为权威覆盖玩家钱包。
+// 恢复必须幂等：同一份快照重复恢复不能累加余额，快照里没有的币种要清零。
+// 冻结池属于会话内交易状态，不在整体快照里，这里保持不动。
+func (s *Service) RestoreSnapshot(playerID string, snapshot map[string]int) error {
+	if playerID == "" {
+		return ErrPlayerIDRequired
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if err := s.ensureLoadedLocked(playerID); err != nil {
+		return err
+	}
+	wallet := make(map[string]int, len(snapshot))
+	for currencyID, amount := range snapshot {
+		if currencyID == "" || amount <= 0 {
+			continue
+		}
+		wallet[currencyID] = amount
+	}
+	s.wallets[playerID] = wallet
+	return s.saveLocked(playerID)
+}
+
 // Snapshot 返回玩家当前钱包快照。
 func (s *Service) Snapshot(playerID string) map[string]int {
 	if playerID == "" {

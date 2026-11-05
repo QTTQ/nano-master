@@ -183,10 +183,10 @@ func (r *Runtime) RestorePlayerSnapshot(snapshot PlayerSnapshot) error {
 			return err
 		}
 	}
-	for currencyID, amount := range snapshot.Currencies {
-		if err := r.economy.GrantCurrency(snapshot.PlayerID, currencyID, amount); err != nil {
-			return err
-		}
+	// 货币以快照为权威做覆盖式恢复：重复恢复同一份快照不能累加余额，
+	// 快照里没有的币种也要清零，避免上一轮会话数据残留。
+	if err := r.economy.RestoreSnapshot(snapshot.PlayerID, snapshot.Currencies); err != nil {
+		return err
 	}
 	if err := r.restoreCombatStateSnapshot(snapshot.PlayerID, snapshot.Combat); err != nil {
 		return err

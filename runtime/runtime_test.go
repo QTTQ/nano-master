@@ -3597,6 +3597,56 @@ func TestRuntimeRestorePlayerSnapshotOverwritesBarrierAndShieldState(t *testing.
 	}
 }
 
+// TestRuntimeRestorePlayerSnapshotCurrenciesAreIdempotent 验证货币恢复是覆盖式写入而不是发放。
+// 同一份快照连续恢复两次，余额必须保持不变；快照里没有的币种必须被清零。
+// 否则登录重试或断线重连会把余额累加成两倍，且上一轮会话的余额会残留。
+func TestRuntimeRestorePlayerSnapshotCurrenciesAreIdempotent(t *testing.T) {
+	r := rt.New()
+	scene := world.NewScene("restore-currency-scene", 10*time.Millisecond)
+	zone := world.NewZone("restore-currency-zone")
+	zone.AddScene(scene)
+	r.World().AddZone(zone)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := scene.Start(ctx); err != nil {
+		t.Fatalf("start scene: %v", err)
+	}
+
+	const playerID = "restore-currency-player"
+	snapshot := rt.PlayerSnapshot{
+		PlayerID:   playerID,
+		ZoneID:     "restore-currency-zone",
+		SceneID:    "restore-currency-scene",
+		Health:     100,
+		Currencies: map[string]int{"gold": 90, "gem": 5},
+	}
+	for round := 0; round < 2; round++ {
+		if err := r.RestorePlayerSnapshot(snapshot); err != nil {
+			t.Fatalf("round %d restore snapshot: %v", round, err)
+		}
+	}
+	if got := r.Economy().Balance(playerID, "gold"); got != 90 {
+		t.Fatalf("expected gold to stay 90 after repeated restore, got %d", got)
+	}
+	if got := r.Economy().Balance(playerID, "gem"); got != 5 {
+		t.Fatalf("expected gem to stay 5 after repeated restore, got %d", got)
+	}
+
+	// 快照里不再包含 gem 时，恢复必须把它清零，而不是保留上一轮余额。
+	narrowed := snapshot
+	narrowed.Currencies = map[string]int{"gold": 90}
+	if err := r.RestorePlayerSnapshot(narrowed); err != nil {
+		t.Fatalf("restore narrowed snapshot: %v", err)
+	}
+	if got := r.Economy().Balance(playerID, "gem"); got != 0 {
+		t.Fatalf("expected gem to be cleared by narrowed snapshot, got %d", got)
+	}
+	if got := r.Economy().Balance(playerID, "gold"); got != 90 {
+		t.Fatalf("expected gold 90 after narrowed snapshot, got %d", got)
+	}
+}
+
 func TestRuntimeBuildPlayerSnapshotIncludesCombatState(t *testing.T) {
 	r := rt.New()
 	scene := world.NewScene("combat-snapshot-scene", 10*time.Millisecond)
