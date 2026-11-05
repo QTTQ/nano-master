@@ -2,6 +2,7 @@ package warehouse_test
 
 import (
 	"errors"
+	"sync"
 	"testing"
 
 	"github.com/QTTQ/nano-master/inventory"
@@ -455,24 +456,142 @@ func TestServicePersistsSharedWarehouseThroughRepository(t *testing.T) {
 	}
 }
 
+// TestServiceDepositRejectsVersionConflictFromConcurrentWriter 验证两个写入方基于同一版本修改个人仓库时，
+// 后写入的一方会得到明确的版本冲突并回滚背包搬运，而不是静默覆盖对方已经提交的结果。
+func TestServiceDepositRejectsVersionConflictFromConcurrentWriter(t *testing.T) {
+	repo := &warehouseStubRepository{}
+	inv := inventory.New()
+	owner := warehouse.NewWithRepository(inv, repo)
+	rival := warehouse.NewWithRepository(inv, repo)
+
+	if err := inv.Grant("hero-conflict", "potion", 2); err != nil {
+		t.Fatalf("grant potion: %v", err)
+	}
+	// 两个服务实例都先以版本 0 加载同一份仓库。
+	if got := owner.Count("hero-conflict", "potion"); got != 0 {
+		t.Fatalf("expected empty warehouse before deposit, got %d", got)
+	}
+	if got := rival.Count("hero-conflict", "potion"); got != 0 {
+		t.Fatalf("expected empty warehouse before deposit, got %d", got)
+	}
+
+	if err := owner.Deposit("hero-conflict", "potion", 1); err != nil {
+		t.Fatalf("owner deposit: %v", err)
+	}
+
+	err := rival.Deposit("hero-conflict", "potion", 1)
+	if !errors.Is(err, warehouse.ErrWarehouseVersionConflict) {
+		t.Fatalf("expected warehouse version conflict, got %v", err)
+	}
+	if got := inv.Count("hero-conflict", "potion"); got != 1 {
+		t.Fatalf("expected conflicted deposit to keep inventory untouched, got %d", got)
+	}
+	if got := rival.Count("hero-conflict", "potion"); got != 0 {
+		t.Fatalf("expected rival warehouse to stay empty after conflict, got %d", got)
+	}
+	saved := repo.savedPlayer["hero-conflict"]
+	if len(saved) != 1 || saved[0].Quantity != 1 {
+		t.Fatalf("expected repository to keep owner result, got %+v", saved)
+	}
+}
+
+// TestServiceDepositSharedRejectsVersionConflictFromConcurrentWriter 验证共享仓库同样走版本前置条件，
+// 竞争写入不会互相覆盖。
+func TestServiceDepositSharedRejectsVersionConflictFromConcurrentWriter(t *testing.T) {
+	repo := &warehouseStubRepository{}
+	inv := inventory.New()
+	owner := warehouse.NewWithRepository(inv, repo)
+	rival := warehouse.NewWithRepository(inv, repo)
+
+	if err := inv.Grant("hero-a", "apple", 1); err != nil {
+		t.Fatalf("grant apple: %v", err)
+	}
+	if err := inv.Grant("hero-b", "berry", 1); err != nil {
+		t.Fatalf("grant berry: %v", err)
+	}
+	if got := owner.SharedCount("guild-vault", "apple"); got != 0 {
+		t.Fatalf("expected empty shared warehouse before deposit, got %d", got)
+	}
+	if got := rival.SharedCount("guild-vault", "apple"); got != 0 {
+		t.Fatalf("expected empty shared warehouse before deposit, got %d", got)
+	}
+
+	if err := owner.DepositShared("guild-vault", "hero-a", "apple", 1); err != nil {
+		t.Fatalf("owner shared deposit: %v", err)
+	}
+
+	err := rival.DepositShared("guild-vault", "hero-b", "berry", 1)
+	if !errors.Is(err, warehouse.ErrWarehouseVersionConflict) {
+		t.Fatalf("expected shared warehouse version conflict, got %v", err)
+	}
+	if got := inv.Count("hero-b", "berry"); got != 1 {
+		t.Fatalf("expected conflicted shared deposit to keep inventory untouched, got %d", got)
+	}
+}
+
+// TestServiceRestoreSnapshotReplacesWarehouseAndPersists 验证整体快照恢复会覆盖个人仓库，
+// 并以仓储当前版本为基线写回，使聚合快照与服务级仓储保持同一份数据。
+func TestServiceRestoreSnapshotReplacesWarehouseAndPersists(t *testing.T) {
+	repo := &warehouseStubRepository{
+		playerSnapshots: map[string][]inventory.ItemStack{
+			"hero-restore": {{ItemID: "old-potion", Quantity: 1}},
+		},
+		playerVersions: map[string]uint64{"hero-restore": 2},
+	}
+	svc := warehouse.NewWithRepository(inventory.New(), repo)
+
+	if err := svc.RestoreSnapshot("hero-restore", []inventory.ItemStack{
+		{ItemID: "potion", Quantity: 3},
+		{ItemID: "apple", Quantity: 1},
+	}); err != nil {
+		t.Fatalf("restore warehouse snapshot: %v", err)
+	}
+
+	if got := svc.Count("hero-restore", "potion"); got != 3 {
+		t.Fatalf("expected restored potion stock 3, got %d", got)
+	}
+	if got := svc.Count("hero-restore", "old-potion"); got != 0 {
+		t.Fatalf("expected stale stock to be replaced, got %d", got)
+	}
+	if got := repo.playerVersions["hero-restore"]; got != 3 {
+		t.Fatalf("expected repository version to advance to 3, got %d", got)
+	}
+	if saved := repo.savedPlayer["hero-restore"]; len(saved) != 2 {
+		t.Fatalf("expected restored warehouse to persist, got %+v", saved)
+	}
+}
+
 // warehouseStubRepository 是仓库测试用的内存仓储，支持个人仓库、共享仓库与保存失败注入。
+// 个人仓库与共享仓库各自维护版本号，期望版本落后时返回冲突，用于模拟两个写入方竞争同一份仓库。
 type warehouseStubRepository struct {
+	mu              sync.Mutex
 	playerSnapshots map[string][]inventory.ItemStack
 	sharedSnapshots map[string][]inventory.ItemStack
 	savedPlayer     map[string][]inventory.ItemStack
 	savedShared     map[string][]inventory.ItemStack
+	playerVersions  map[string]uint64
+	sharedVersions  map[string]uint64
 	saveErr         error
 }
 
-// Snapshot 返回指定玩家的仓库快照。
-func (r *warehouseStubRepository) Snapshot(playerID string) ([]inventory.ItemStack, error) {
-	return cloneWarehouseStacks(r.playerSnapshots[playerID]), nil
+// SnapshotVersion 返回指定玩家的仓库快照与当前版本。
+func (r *warehouseStubRepository) SnapshotVersion(playerID string) ([]inventory.ItemStack, uint64, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	return cloneWarehouseStacks(r.playerSnapshots[playerID]), r.playerVersions[playerID], nil
 }
 
-// SaveSnapshot 保存指定玩家的仓库快照。
-func (r *warehouseStubRepository) SaveSnapshot(playerID string, items []inventory.ItemStack) error {
+// SaveSnapshotVersioned 按版本前置条件保存玩家仓库快照。
+func (r *warehouseStubRepository) SaveSnapshotVersioned(playerID string, items []inventory.ItemStack, expectedVersion uint64) (uint64, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
 	if r.saveErr != nil {
-		return r.saveErr
+		return 0, r.saveErr
+	}
+	if r.playerVersions[playerID] != expectedVersion {
+		return 0, warehouse.ErrWarehouseVersionConflict
 	}
 	if r.savedPlayer == nil {
 		r.savedPlayer = map[string][]inventory.ItemStack{}
@@ -483,18 +602,32 @@ func (r *warehouseStubRepository) SaveSnapshot(playerID string, items []inventor
 		r.playerSnapshots = map[string][]inventory.ItemStack{}
 	}
 	r.playerSnapshots[playerID] = snapshot
-	return nil
+	if r.playerVersions == nil {
+		r.playerVersions = map[string]uint64{}
+	}
+	nextVersion := expectedVersion + 1
+	r.playerVersions[playerID] = nextVersion
+	return nextVersion, nil
 }
 
-// SharedSnapshot 返回指定共享仓库的快照。
-func (r *warehouseStubRepository) SharedSnapshot(sharedID string) ([]inventory.ItemStack, error) {
-	return cloneWarehouseStacks(r.sharedSnapshots[sharedID]), nil
+// SharedSnapshotVersion 返回指定共享仓库的快照与当前版本。
+func (r *warehouseStubRepository) SharedSnapshotVersion(sharedID string) ([]inventory.ItemStack, uint64, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	return cloneWarehouseStacks(r.sharedSnapshots[sharedID]), r.sharedVersions[sharedID], nil
 }
 
-// SaveSharedSnapshot 保存指定共享仓库的快照。
-func (r *warehouseStubRepository) SaveSharedSnapshot(sharedID string, items []inventory.ItemStack) error {
+// SaveSharedSnapshotVersioned 按版本前置条件保存共享仓库快照。
+func (r *warehouseStubRepository) SaveSharedSnapshotVersioned(sharedID string, items []inventory.ItemStack, expectedVersion uint64) (uint64, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
 	if r.saveErr != nil {
-		return r.saveErr
+		return 0, r.saveErr
+	}
+	if r.sharedVersions[sharedID] != expectedVersion {
+		return 0, warehouse.ErrWarehouseVersionConflict
 	}
 	if r.savedShared == nil {
 		r.savedShared = map[string][]inventory.ItemStack{}
@@ -505,7 +638,12 @@ func (r *warehouseStubRepository) SaveSharedSnapshot(sharedID string, items []in
 		r.sharedSnapshots = map[string][]inventory.ItemStack{}
 	}
 	r.sharedSnapshots[sharedID] = snapshot
-	return nil
+	if r.sharedVersions == nil {
+		r.sharedVersions = map[string]uint64{}
+	}
+	nextVersion := expectedVersion + 1
+	r.sharedVersions[sharedID] = nextVersion
+	return nextVersion, nil
 }
 
 func cloneWarehouseStacks(source []inventory.ItemStack) []inventory.ItemStack {

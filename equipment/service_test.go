@@ -2,6 +2,7 @@ package equipment_test
 
 import (
 	"errors"
+	"sync"
 	"testing"
 
 	"github.com/QTTQ/nano-master/equipment"
@@ -215,22 +216,109 @@ func TestServiceUnequipKeepsSlotWhenRepositorySaveFails(t *testing.T) {
 	}
 }
 
+// TestServiceEquipRejectsVersionConflictFromConcurrentWriter 验证两个写入方基于同一版本修改装备栏时，
+// 后写入的一方会得到明确的版本冲突并回滚背包搬运，而不是静默覆盖对方已经提交的结果。
+func TestServiceEquipRejectsVersionConflictFromConcurrentWriter(t *testing.T) {
+	repo := &equipmentStubRepository{}
+	inv := inventory.New()
+	owner := equipment.NewWithRepository(inv, repo)
+	rival := equipment.NewWithRepository(inv, repo)
+
+	if err := inv.Grant("hero-conflict", "iron-sword", 1); err != nil {
+		t.Fatalf("grant iron sword: %v", err)
+	}
+	if err := inv.Grant("hero-conflict", "steel-sword", 1); err != nil {
+		t.Fatalf("grant steel sword: %v", err)
+	}
+	// 两个服务实例都先以版本 0 加载同一份装备栏。
+	if _, ok := owner.Slot("hero-conflict", "weapon"); ok {
+		t.Fatal("expected empty weapon slot before equip")
+	}
+	if _, ok := rival.Slot("hero-conflict", "weapon"); ok {
+		t.Fatal("expected empty weapon slot before equip")
+	}
+
+	if err := owner.Equip("hero-conflict", "weapon", "iron-sword"); err != nil {
+		t.Fatalf("owner equip: %v", err)
+	}
+
+	err := rival.Equip("hero-conflict", "weapon", "steel-sword")
+	if !errors.Is(err, equipment.ErrEquipmentVersionConflict) {
+		t.Fatalf("expected equipment version conflict, got %v", err)
+	}
+	if got := inv.Count("hero-conflict", "steel-sword"); got != 1 {
+		t.Fatalf("expected conflicted equip to roll sword back into inventory, got %d", got)
+	}
+	if _, ok := rival.Slot("hero-conflict", "weapon"); ok {
+		t.Fatal("expected rival slot to be rolled back after conflict")
+	}
+	saved := repo.saved["hero-conflict"]
+	if len(saved) != 1 || saved[0].ItemID != "iron-sword" {
+		t.Fatalf("expected repository to keep owner result, got %+v", saved)
+	}
+}
+
+// TestServiceRestoreSnapshotReplacesEquipmentAndPersists 验证整体快照恢复会覆盖装备栏，
+// 并以仓储当前版本为基线写回，使聚合快照与服务级仓储保持同一份数据。
+func TestServiceRestoreSnapshotReplacesEquipmentAndPersists(t *testing.T) {
+	repo := &equipmentStubRepository{
+		snapshots: map[string][]equipment.Entry{
+			"hero-restore": {{Slot: "weapon", ItemID: "old-sword"}},
+		},
+		versions: map[string]uint64{"hero-restore": 3},
+	}
+	svc := equipment.NewWithRepository(inventory.New(), repo)
+
+	if err := svc.RestoreSnapshot("hero-restore", []equipment.Entry{
+		{Slot: "weapon", ItemID: "new-sword"},
+		{Slot: "helm", ItemID: "iron-helm"},
+	}); err != nil {
+		t.Fatalf("restore equipment snapshot: %v", err)
+	}
+
+	if slot, ok := svc.Slot("hero-restore", "weapon"); !ok || slot.ItemID != "new-sword" {
+		t.Fatalf("expected restored weapon slot, got %+v ok=%v", slot, ok)
+	}
+	if slot, ok := svc.Slot("hero-restore", "helm"); !ok || slot.ItemID != "iron-helm" {
+		t.Fatalf("expected restored helm slot, got %+v ok=%v", slot, ok)
+	}
+	saved := repo.saved["hero-restore"]
+	if len(saved) != 2 {
+		t.Fatalf("expected restored equipment to persist, got %+v", saved)
+	}
+	if got := repo.versions["hero-restore"]; got != 4 {
+		t.Fatalf("expected repository version to advance to 4, got %d", got)
+	}
+}
+
 // equipmentStubRepository 是装备栏测试用的内存仓储，支持注入保存失败。
+// 它按玩家维护版本号，并在期望版本落后时返回冲突，用于模拟两个写入方竞争同一份装备栏。
 type equipmentStubRepository struct {
+	mu        sync.Mutex
 	snapshots map[string][]equipment.Entry
 	saved     map[string][]equipment.Entry
+	versions  map[string]uint64
 	saveErr   error
 }
 
-// Snapshot 返回指定玩家的装备栏快照。
-func (r *equipmentStubRepository) Snapshot(playerID string) ([]equipment.Entry, error) {
-	return cloneEquipmentEntries(r.snapshots[playerID]), nil
+// SnapshotVersion 返回指定玩家的装备栏快照与当前版本。
+func (r *equipmentStubRepository) SnapshotVersion(playerID string) ([]equipment.Entry, uint64, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	return cloneEquipmentEntries(r.snapshots[playerID]), r.versions[playerID], nil
 }
 
-// SaveSnapshot 保存指定玩家的装备栏快照。
-func (r *equipmentStubRepository) SaveSnapshot(playerID string, entries []equipment.Entry) error {
+// SaveSnapshotVersioned 按版本前置条件保存装备栏快照。
+func (r *equipmentStubRepository) SaveSnapshotVersioned(playerID string, entries []equipment.Entry, expectedVersion uint64) (uint64, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
 	if r.saveErr != nil {
-		return r.saveErr
+		return 0, r.saveErr
+	}
+	if r.versions[playerID] != expectedVersion {
+		return 0, equipment.ErrEquipmentVersionConflict
 	}
 	if r.saved == nil {
 		r.saved = map[string][]equipment.Entry{}
@@ -241,7 +329,12 @@ func (r *equipmentStubRepository) SaveSnapshot(playerID string, entries []equipm
 		r.snapshots = map[string][]equipment.Entry{}
 	}
 	r.snapshots[playerID] = snapshot
-	return nil
+	if r.versions == nil {
+		r.versions = map[string]uint64{}
+	}
+	nextVersion := expectedVersion + 1
+	r.versions[playerID] = nextVersion
+	return nextVersion, nil
 }
 
 func cloneEquipmentEntries(source []equipment.Entry) []equipment.Entry {

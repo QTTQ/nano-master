@@ -21,6 +21,8 @@ var (
 	ErrInvalidSharedAccess = errors.New("invalid shared warehouse access")
 	// ErrSharedWarehouseAccessDenied 表示玩家没有共享仓库对应操作权限。
 	ErrSharedWarehouseAccessDenied = errors.New("shared warehouse access denied")
+	// ErrWarehouseVersionConflict 表示仓库保存在版本前置条件不成立时发生冲突。
+	ErrWarehouseVersionConflict = errors.New("warehouse version conflict")
 )
 
 // SnapshotPage 表示仓库快照的一个分页窗口。
@@ -46,14 +48,15 @@ type SharedAccess struct {
 	Withdraw bool `json:"withdraw"`
 }
 
-// Repository 定义仓库服务的仓储替换点。
-// 默认内存实现不加载也不保存；需要持久化时由业务显式注入。
+// Repository 定义仓库服务的仓储替换点，个人仓库与共享仓库读写都带版本号。
+// 保存时以调用方加载到的版本作为前置条件，版本不一致说明同一份仓库已被其他写入方先提交；
+// 实现方必须返回 ErrWarehouseVersionConflict，而不是静默覆盖对方结果。
 // 容量与共享仓库 ACL 属于启动期配置，不进入玩家存档；这里只持久化物品堆叠本身。
 type Repository interface {
-	Snapshot(playerID string) ([]inventory.ItemStack, error)
-	SaveSnapshot(playerID string, items []inventory.ItemStack) error
-	SharedSnapshot(sharedID string) ([]inventory.ItemStack, error)
-	SaveSharedSnapshot(sharedID string, items []inventory.ItemStack) error
+	SnapshotVersion(playerID string) ([]inventory.ItemStack, uint64, error)
+	SaveSnapshotVersioned(playerID string, items []inventory.ItemStack, expectedVersion uint64) (uint64, error)
+	SharedSnapshotVersion(sharedID string) ([]inventory.ItemStack, uint64, error)
+	SaveSharedSnapshotVersioned(sharedID string, items []inventory.ItemStack, expectedVersion uint64) (uint64, error)
 }
 
 // Service 提供玩家仓库的通用内存实现。
@@ -67,6 +70,8 @@ type Service struct {
 	sharedCapacites map[string]int
 	loadedPlayers   map[string]bool
 	loadedShared    map[string]bool
+	playerVersions  map[string]uint64
+	sharedVersions  map[string]uint64
 	inv             *inventory.Service
 	repo            Repository
 }
@@ -87,6 +92,8 @@ func NewWithRepository(inv *inventory.Service, repo Repository) *Service {
 		sharedCapacites: map[string]int{},
 		loadedPlayers:   map[string]bool{},
 		loadedShared:    map[string]bool{},
+		playerVersions:  map[string]uint64{},
+		sharedVersions:  map[string]uint64{},
 		inv:             inv,
 		repo:            repo,
 	}
@@ -390,6 +397,40 @@ func (s *Service) Snapshot(playerID string) []inventory.ItemStack {
 	return snapshotFromStock(s.stocks[playerID])
 }
 
+// RestoreSnapshot 用玩家整体快照覆盖个人仓库，并把同一份状态写回服务级仓储。
+// 登录恢复以玩家整体快照为权威来源；写入时以仓储当前版本为基线，
+// 若在此期间有其他写入方先提交，这里会返回版本冲突而不是静默覆盖。
+// 共享仓库不属于单个玩家快照，因此不在这个入口内处理。
+func (s *Service) RestoreSnapshot(playerID string, items []inventory.ItemStack) error {
+	if playerID == "" {
+		return ErrInvalidQuantity
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	stock := map[string]int{}
+	for _, stack := range items {
+		if stack.ItemID == "" || stack.Quantity <= 0 {
+			continue
+		}
+		addToStock(stock, stack.ItemID, stack.Quantity, stack.Bound)
+	}
+	s.stocks[playerID] = stock
+	s.loadedPlayers[playerID] = true
+
+	if s.repo == nil {
+		s.playerVersions[playerID] = 0
+		return nil
+	}
+	_, version, err := s.repo.SnapshotVersion(playerID)
+	if err != nil {
+		return err
+	}
+	s.playerVersions[playerID] = version
+	return s.savePlayerLocked(playerID)
+}
+
 // SharedSnapshot 返回共享仓库当前快照。
 func (s *Service) SharedSnapshot(sharedID string) []inventory.ItemStack {
 	s.mu.Lock()
@@ -518,7 +559,7 @@ func (s *Service) withdrawFromStockLocked(stock map[string]int, playerID, itemID
 	return planned, nil
 }
 
-// ensurePlayerLoadedLocked 确保个人仓库已经从仓储加载过。
+// ensurePlayerLoadedLocked 确保个人仓库已经从仓储加载过，并记录当前版本基线。
 // 只有显式注入仓储时才读取；读取失败直接返回，避免把加载失败当成“空仓库”。
 func (s *Service) ensurePlayerLoadedLocked(playerID string) error {
 	if s.loadedPlayers[playerID] {
@@ -526,9 +567,10 @@ func (s *Service) ensurePlayerLoadedLocked(playerID string) error {
 	}
 	if s.repo == nil {
 		s.loadedPlayers[playerID] = true
+		s.playerVersions[playerID] = 0
 		return nil
 	}
-	items, err := s.repo.Snapshot(playerID)
+	items, version, err := s.repo.SnapshotVersion(playerID)
 	if err != nil {
 		return err
 	}
@@ -539,20 +581,22 @@ func (s *Service) ensurePlayerLoadedLocked(playerID string) error {
 		}
 		addToStock(stock, stack.ItemID, stack.Quantity, stack.Bound)
 	}
+	s.playerVersions[playerID] = version
 	s.loadedPlayers[playerID] = true
 	return nil
 }
 
-// ensureSharedLoadedLocked 确保共享仓库已经从仓储加载过。
+// ensureSharedLoadedLocked 确保共享仓库已经从仓储加载过，并记录当前版本基线。
 func (s *Service) ensureSharedLoadedLocked(sharedID string) error {
 	if s.loadedShared[sharedID] {
 		return nil
 	}
 	if s.repo == nil {
 		s.loadedShared[sharedID] = true
+		s.sharedVersions[sharedID] = 0
 		return nil
 	}
-	items, err := s.repo.SharedSnapshot(sharedID)
+	items, version, err := s.repo.SharedSnapshotVersion(sharedID)
 	if err != nil {
 		return err
 	}
@@ -563,24 +607,36 @@ func (s *Service) ensureSharedLoadedLocked(sharedID string) error {
 		}
 		addToStock(stock, stack.ItemID, stack.Quantity, stack.Bound)
 	}
+	s.sharedVersions[sharedID] = version
 	s.loadedShared[sharedID] = true
 	return nil
 }
 
-// savePlayerLocked 把玩家当前仓库写回仓储。
+// savePlayerLocked 把玩家当前仓库按版本前置条件写回仓储。
+// 版本冲突会原样返回给调用方，由上层回滚库存与背包搬运后决定是否重新加载。
 func (s *Service) savePlayerLocked(playerID string) error {
 	if s.repo == nil {
 		return nil
 	}
-	return s.repo.SaveSnapshot(playerID, snapshotFromStock(s.stocks[playerID]))
+	nextVersion, err := s.repo.SaveSnapshotVersioned(playerID, snapshotFromStock(s.stocks[playerID]), s.playerVersions[playerID])
+	if err != nil {
+		return err
+	}
+	s.playerVersions[playerID] = nextVersion
+	return nil
 }
 
-// saveSharedLocked 把共享仓库当前内容写回仓储。
+// saveSharedLocked 把共享仓库当前内容按版本前置条件写回仓储。
 func (s *Service) saveSharedLocked(sharedID string) error {
 	if s.repo == nil {
 		return nil
 	}
-	return s.repo.SaveSharedSnapshot(sharedID, snapshotFromStock(s.sharedStocks[sharedID]))
+	nextVersion, err := s.repo.SaveSharedSnapshotVersioned(sharedID, snapshotFromStock(s.sharedStocks[sharedID]), s.sharedVersions[sharedID])
+	if err != nil {
+		return err
+	}
+	s.sharedVersions[sharedID] = nextVersion
+	return nil
 }
 
 func (s *Service) planDepositLocked(playerID string, stock map[string]int, entries []TransferEntry) ([]plannedTransfer, error) {

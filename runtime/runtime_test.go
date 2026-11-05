@@ -32,6 +32,7 @@ import (
 	"github.com/QTTQ/nano-master/stats"
 	"github.com/QTTQ/nano-master/storage/jsonrepo"
 	"github.com/QTTQ/nano-master/trade"
+	"github.com/QTTQ/nano-master/warehouse"
 	"github.com/QTTQ/nano-master/world"
 	"github.com/QTTQ/nano-master/world/navigation"
 )
@@ -14805,8 +14806,10 @@ func TestRuntimeReconnectPlayerInInstanceKeepsRecoverableCombatStateAfterDisconn
 	if !strings.Contains(payloads, "\"kind\":\"snapshot\"") || !strings.Contains(payloads, instance.SceneID) {
 		t.Fatalf("expected reconnect payload for instance snapshot, got %s", payloads)
 	}
-	if !strings.Contains(payloads, "\"playerState\"") || strings.Contains(payloads, "\"reason\":\"disconnect\"") {
-		t.Fatalf("expected reconnect payload to rebuild combat state without stale disconnect transition, got %s", payloads)
+	// 断线清理会释放会话级战斗迁移记录；场景事件回放里仍可能看到断线时的施法中断事件，
+	// 但玩家态快照不应再携带上一轮会话的 lastTransition。
+	if !strings.Contains(payloads, "\"playerState\"") || strings.Contains(payloads, "\"lastTransition\"") {
+		t.Fatalf("expected reconnect payload to rebuild combat state without stale last transition, got %s", payloads)
 	}
 	if strings.Contains(payloads, "\"casting\":") {
 		t.Fatalf("expected reconnect snapshot payload not to resume interrupted cast details, got %s", payloads)
@@ -18761,6 +18764,72 @@ func TestNewWithRepositoriesWiresPersistentBusinessServices(t *testing.T) {
 	}
 }
 
+// TestPlayerSnapshotRestoresEquipmentAndWarehouseIntoServiceRepositories 验证重启恢复只走玩家整体快照
+// 这一条路径：整体快照恢复后，内存状态与快照一致，服务级仓储也被写成同一份数据，
+// 不会出现“聚合快照有装备、服务仓储却是另一套”的不一致。
+func TestPlayerSnapshotRestoresEquipmentAndWarehouseIntoServiceRepositories(t *testing.T) {
+	snapshotRepo := &runtimePlayerSnapshotRepositoryStub{snapshots: map[string]rt.PlayerSnapshot{}}
+	playerID := "snapshot-unify-player"
+	zoneID, sceneID := "snapshot-unify-zone", "snapshot-unify-scene"
+
+	r1 := rt.New()
+	zone1 := world.NewZone(zoneID)
+	zone1.AddScene(world.NewScene(sceneID, 10*time.Millisecond))
+	r1.World().AddZone(zone1)
+	if _, err := r1.ConnectPlayer(connection.NewMemory("snapshot-unify-conn"), playerID, zoneID, sceneID); err != nil {
+		t.Fatalf("connect player: %v", err)
+	}
+	if err := r1.Inventory().Grant(playerID, "iron-sword", 1); err != nil {
+		t.Fatalf("grant sword: %v", err)
+	}
+	if err := r1.Equipment().Equip(playerID, "weapon", "iron-sword"); err != nil {
+		t.Fatalf("equip sword: %v", err)
+	}
+	if err := r1.Inventory().Grant(playerID, "potion", 3); err != nil {
+		t.Fatalf("grant potion: %v", err)
+	}
+	if err := r1.Warehouse().Deposit(playerID, "potion", 2); err != nil {
+		t.Fatalf("deposit potion: %v", err)
+	}
+
+	snapshot, err := r1.BuildPlayerSnapshot(playerID)
+	if err != nil {
+		t.Fatalf("build player snapshot: %v", err)
+	}
+	if len(snapshot.Equipment) != 1 || len(snapshot.Warehouse) != 1 {
+		t.Fatalf("expected aggregate snapshot to carry equipment and warehouse, got %+v", snapshot)
+	}
+	if err := snapshotRepo.Save(playerID, snapshot); err != nil {
+		t.Fatalf("save player snapshot: %v", err)
+	}
+
+	equipRepo := &runtimeEquipmentRepoStub{}
+	warehouseRepo := &runtimeWarehouseRepoStub{}
+	r2 := rt.NewWithRepositories(rt.Repositories{Equipment: equipRepo, Warehouse: warehouseRepo})
+	r2.SetPlayerSnapshotRepository(snapshotRepo)
+	zone2 := world.NewZone(zoneID)
+	zone2.AddScene(world.NewScene(sceneID, 10*time.Millisecond))
+	r2.World().AddZone(zone2)
+	if _, err := r2.ConnectPlayer(connection.NewMemory("snapshot-unify-new"), playerID, zoneID, sceneID); err != nil {
+		t.Fatalf("reload player from snapshot: %v", err)
+	}
+
+	if slot, ok := r2.Equipment().Slot(playerID, "weapon"); !ok || slot.ItemID != "iron-sword" {
+		t.Fatalf("expected equipment restored from aggregate snapshot, got %+v ok=%v", slot, ok)
+	}
+	if got := r2.Warehouse().Count(playerID, "potion"); got != 2 {
+		t.Fatalf("expected warehouse restored from aggregate snapshot, got %d", got)
+	}
+
+	if saved := equipRepo.saved[playerID]; len(saved) != 1 || saved[0].ItemID != "iron-sword" {
+		t.Fatalf("expected service repository to match aggregate snapshot equipment, got %+v", saved)
+	}
+	savedWarehouse := warehouseRepo.savedPlayer[playerID]
+	if len(savedWarehouse) != 1 || savedWarehouse[0].Quantity != 2 {
+		t.Fatalf("expected service repository to match aggregate snapshot warehouse, got %+v", savedWarehouse)
+	}
+}
+
 // runtimeInventoryRepoStub 是运行时注入测试用的背包仓储。
 type runtimeInventoryRepoStub struct {
 	saved map[string][]inventory.ItemStack
@@ -18777,46 +18846,102 @@ func (r *runtimeInventoryRepoStub) SaveSnapshot(playerID string, snapshot []inve
 	return nil
 }
 
-// runtimeEquipmentRepoStub 是运行时注入测试用的装备仓储。
+// runtimeEquipmentRepoStub 是运行时注入测试用的装备仓储，按玩家维护版本号。
 type runtimeEquipmentRepoStub struct {
-	saved map[string][]equipment.Entry
+	mu       sync.Mutex
+	saved    map[string][]equipment.Entry
+	versions map[string]uint64
 }
 
-// Snapshot 返回玩家装备栏快照。
-func (r *runtimeEquipmentRepoStub) Snapshot(playerID string) ([]equipment.Entry, error) {
-	return append([]equipment.Entry(nil), r.saved[playerID]...), nil
+// SnapshotVersion 返回玩家装备栏快照与当前版本。
+func (r *runtimeEquipmentRepoStub) SnapshotVersion(playerID string) ([]equipment.Entry, uint64, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	return append([]equipment.Entry(nil), r.saved[playerID]...), r.versions[playerID], nil
 }
 
-// SaveSnapshot 保存玩家装备栏快照。
-func (r *runtimeEquipmentRepoStub) SaveSnapshot(playerID string, entries []equipment.Entry) error {
+// SaveSnapshotVersioned 按版本前置条件保存玩家装备栏快照。
+func (r *runtimeEquipmentRepoStub) SaveSnapshotVersioned(playerID string, entries []equipment.Entry, expectedVersion uint64) (uint64, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.versions[playerID] != expectedVersion {
+		return 0, equipment.ErrEquipmentVersionConflict
+	}
+	if r.saved == nil {
+		r.saved = map[string][]equipment.Entry{}
+	}
 	r.saved[playerID] = append([]equipment.Entry(nil), entries...)
-	return nil
+	if r.versions == nil {
+		r.versions = map[string]uint64{}
+	}
+	nextVersion := expectedVersion + 1
+	r.versions[playerID] = nextVersion
+	return nextVersion, nil
 }
 
-// runtimeWarehouseRepoStub 是运行时注入测试用的仓库仓储。
+// runtimeWarehouseRepoStub 是运行时注入测试用的仓库仓储，个人与共享仓库各自维护版本号。
 type runtimeWarehouseRepoStub struct {
-	savedPlayer map[string][]inventory.ItemStack
-	savedShared map[string][]inventory.ItemStack
+	mu             sync.Mutex
+	savedPlayer    map[string][]inventory.ItemStack
+	savedShared    map[string][]inventory.ItemStack
+	playerVersions map[string]uint64
+	sharedVersions map[string]uint64
 }
 
-// Snapshot 返回玩家仓库快照。
-func (r *runtimeWarehouseRepoStub) Snapshot(playerID string) ([]inventory.ItemStack, error) {
-	return append([]inventory.ItemStack(nil), r.savedPlayer[playerID]...), nil
+// SnapshotVersion 返回玩家仓库快照与当前版本。
+func (r *runtimeWarehouseRepoStub) SnapshotVersion(playerID string) ([]inventory.ItemStack, uint64, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	return append([]inventory.ItemStack(nil), r.savedPlayer[playerID]...), r.playerVersions[playerID], nil
 }
 
-// SaveSnapshot 保存玩家仓库快照。
-func (r *runtimeWarehouseRepoStub) SaveSnapshot(playerID string, items []inventory.ItemStack) error {
+// SaveSnapshotVersioned 按版本前置条件保存玩家仓库快照。
+func (r *runtimeWarehouseRepoStub) SaveSnapshotVersioned(playerID string, items []inventory.ItemStack, expectedVersion uint64) (uint64, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.playerVersions[playerID] != expectedVersion {
+		return 0, warehouse.ErrWarehouseVersionConflict
+	}
+	if r.savedPlayer == nil {
+		r.savedPlayer = map[string][]inventory.ItemStack{}
+	}
 	r.savedPlayer[playerID] = append([]inventory.ItemStack(nil), items...)
-	return nil
+	if r.playerVersions == nil {
+		r.playerVersions = map[string]uint64{}
+	}
+	nextVersion := expectedVersion + 1
+	r.playerVersions[playerID] = nextVersion
+	return nextVersion, nil
 }
 
-// SharedSnapshot 返回共享仓库快照。
-func (r *runtimeWarehouseRepoStub) SharedSnapshot(sharedID string) ([]inventory.ItemStack, error) {
-	return append([]inventory.ItemStack(nil), r.savedShared[sharedID]...), nil
+// SharedSnapshotVersion 返回共享仓库快照与当前版本。
+func (r *runtimeWarehouseRepoStub) SharedSnapshotVersion(sharedID string) ([]inventory.ItemStack, uint64, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	return append([]inventory.ItemStack(nil), r.savedShared[sharedID]...), r.sharedVersions[sharedID], nil
 }
 
-// SaveSharedSnapshot 保存共享仓库快照。
-func (r *runtimeWarehouseRepoStub) SaveSharedSnapshot(sharedID string, items []inventory.ItemStack) error {
+// SaveSharedSnapshotVersioned 按版本前置条件保存共享仓库快照。
+func (r *runtimeWarehouseRepoStub) SaveSharedSnapshotVersioned(sharedID string, items []inventory.ItemStack, expectedVersion uint64) (uint64, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.sharedVersions[sharedID] != expectedVersion {
+		return 0, warehouse.ErrWarehouseVersionConflict
+	}
+	if r.savedShared == nil {
+		r.savedShared = map[string][]inventory.ItemStack{}
+	}
 	r.savedShared[sharedID] = append([]inventory.ItemStack(nil), items...)
-	return nil
+	if r.sharedVersions == nil {
+		r.sharedVersions = map[string]uint64{}
+	}
+	nextVersion := expectedVersion + 1
+	r.sharedVersions[sharedID] = nextVersion
+	return nextVersion, nil
 }

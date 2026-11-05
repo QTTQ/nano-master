@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/QTTQ/nano-master/equipment"
 	"github.com/QTTQ/nano-master/inventory"
 	"github.com/QTTQ/nano-master/stats"
 )
@@ -84,7 +85,8 @@ type PlayerSnapshotSaveCoordinator interface {
 }
 
 // PlayerSnapshot 表示一个玩家最小可恢复快照。
-// 当前版本先覆盖位置、血量以及几类高频玩家数据，后续可以继续扩展更多子系统。
+// 这里同时覆盖位置、血量、背包、装备栏与个人仓库等高频玩家数据，
+// 使登录恢复只需要读取一份聚合快照，不必再和服务级仓储各走一条路径。
 type PlayerSnapshot struct {
 	PlayerID   string                 `json:"playerId"`
 	Version    uint64                 `json:"version,omitempty"`
@@ -96,6 +98,8 @@ type PlayerSnapshot struct {
 	Barrier    int                    `json:"barrier,omitempty"`
 	Shield     int                    `json:"shield,omitempty"`
 	Inventory  []inventory.ItemStack  `json:"inventory,omitempty"`
+	Equipment  []equipment.Entry      `json:"equipment,omitempty"`
+	Warehouse  []inventory.ItemStack  `json:"warehouse,omitempty"`
 	Stats      map[string]stats.Value `json:"stats,omitempty"`
 	Currencies map[string]int         `json:"currencies,omitempty"`
 	Combat     CombatStateSnapshot    `json:"combat,omitempty"`
@@ -131,6 +135,8 @@ func (r *Runtime) BuildPlayerSnapshot(playerID string) (PlayerSnapshot, error) {
 		Barrier:    actor.Barrier(),
 		Shield:     actor.Shield(),
 		Inventory:  r.inventory.Snapshot(playerID),
+		Equipment:  r.equipment.Snapshot(playerID),
+		Warehouse:  r.warehouse.Snapshot(playerID),
 		Stats:      r.stats.Snapshot(playerID),
 		Currencies: r.economy.Snapshot(playerID),
 		Combat:     r.BuildCombatStateSnapshot(playerID),
@@ -162,6 +168,14 @@ func (r *Runtime) RestorePlayerSnapshot(snapshot PlayerSnapshot) error {
 	actor.SetShield(snapshot.Shield)
 
 	if err := r.inventory.ApplyStacks(snapshot.PlayerID, snapshot.Inventory); err != nil {
+		return err
+	}
+	// 装备栏与个人仓库同样以整体快照为权威来源，并同步写回各自的服务级仓储，
+	// 避免重启后聚合快照与服务仓储出现两套不一致的数据。
+	if err := r.equipment.RestoreSnapshot(snapshot.PlayerID, snapshot.Equipment); err != nil {
+		return err
+	}
+	if err := r.warehouse.RestoreSnapshot(snapshot.PlayerID, snapshot.Warehouse); err != nil {
 		return err
 	}
 	for statID, value := range snapshot.Stats {

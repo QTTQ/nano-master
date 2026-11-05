@@ -17,6 +17,8 @@ var (
 	ErrSlotEmpty = errors.New("slot is empty")
 	// ErrTemplateNotFound 表示装备模板不存在。
 	ErrTemplateNotFound = errors.New("equipment template not found")
+	// ErrEquipmentVersionConflict 表示装备栏保存在版本前置条件不成立时发生冲突。
+	ErrEquipmentVersionConflict = errors.New("equipment version conflict")
 )
 
 // Entry 表示装备栏中的一个槽位状态。
@@ -27,12 +29,13 @@ type Entry struct {
 	TemplateID string `json:"templateId,omitempty"`
 }
 
-// Repository 定义装备栏服务的仓储替换点。
-// 默认内存实现不加载也不保存；需要持久化时由业务显式注入。
+// Repository 定义装备栏服务的仓储替换点，读写都带版本号。
+// 保存时以调用方加载到的版本作为前置条件，版本不一致说明同一个玩家装备栏已被其他写入方
+// 先一步提交；实现方必须返回 ErrEquipmentVersionConflict，而不是静默覆盖对方结果。
 // 只保存槽位与物品实例的对应关系，模板与物品属性修正属于策划配置，不进入玩家存档。
 type Repository interface {
-	Snapshot(playerID string) ([]Entry, error)
-	SaveSnapshot(playerID string, entries []Entry) error
+	SnapshotVersion(playerID string) ([]Entry, uint64, error)
+	SaveSnapshotVersioned(playerID string, entries []Entry, expectedVersion uint64) (uint64, error)
 }
 
 // Service 提供玩家装备栏的通用内存实现。
@@ -44,6 +47,7 @@ type Service struct {
 	templates     map[string]Template
 	itemTemplates map[string]string
 	loaded        map[string]bool
+	versions      map[string]uint64
 	inv           *inventory.Service
 	repo          Repository
 }
@@ -62,6 +66,7 @@ func NewWithRepository(inv *inventory.Service, repo Repository) *Service {
 		templates:     map[string]Template{},
 		itemTemplates: map[string]string{},
 		loaded:        map[string]bool{},
+		versions:      map[string]uint64{},
 		inv:           inv,
 		repo:          repo,
 	}
@@ -268,6 +273,39 @@ func (s *Service) Snapshot(playerID string) []Entry {
 	return s.snapshotLocked(playerID)
 }
 
+// RestoreSnapshot 用玩家整体快照覆盖装备栏，并把同一份状态写回服务级仓储。
+// 登录恢复以玩家整体快照为权威来源；写入时以仓储当前版本为基线，
+// 若在此期间有其他写入方先提交，这里会返回版本冲突而不是静默覆盖。
+func (s *Service) RestoreSnapshot(playerID string, entries []Entry) error {
+	if playerID == "" {
+		return ErrInvalidSlot
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	playerSlots := map[string]string{}
+	for _, entry := range entries {
+		if entry.Slot == "" || entry.ItemID == "" {
+			continue
+		}
+		playerSlots[entry.Slot] = entry.ItemID
+	}
+	s.slots[playerID] = playerSlots
+	s.loaded[playerID] = true
+
+	if s.repo == nil {
+		s.versions[playerID] = 0
+		return nil
+	}
+	_, version, err := s.repo.SnapshotVersion(playerID)
+	if err != nil {
+		return err
+	}
+	s.versions[playerID] = version
+	return s.saveLocked(playerID)
+}
+
 // ModifierTotal 返回玩家当前已穿戴装备对指定属性提供的总修正值。
 func (s *Service) ModifierTotal(playerID, statID string) int {
 	if playerID == "" || statID == "" {
@@ -311,7 +349,7 @@ func (s *Service) snapshotLocked(playerID string) []Entry {
 	return entries
 }
 
-// ensureLoadedLocked 确保玩家装备栏已经从仓储加载过。
+// ensureLoadedLocked 确保玩家装备栏已经从仓储加载过，并记录当前版本基线。
 // 只有显式注入仓储时才读取；读取失败直接返回，避免把加载失败当成“空装备栏”。
 func (s *Service) ensureLoadedLocked(playerID string) error {
 	if s.loaded[playerID] {
@@ -319,9 +357,10 @@ func (s *Service) ensureLoadedLocked(playerID string) error {
 	}
 	if s.repo == nil {
 		s.loaded[playerID] = true
+		s.versions[playerID] = 0
 		return nil
 	}
-	entries, err := s.repo.Snapshot(playerID)
+	entries, version, err := s.repo.SnapshotVersion(playerID)
 	if err != nil {
 		return err
 	}
@@ -332,16 +371,23 @@ func (s *Service) ensureLoadedLocked(playerID string) error {
 		}
 		playerSlots[entry.Slot] = entry.ItemID
 	}
+	s.versions[playerID] = version
 	s.loaded[playerID] = true
 	return nil
 }
 
-// saveLocked 把玩家当前装备栏写回仓储。
+// saveLocked 把玩家当前装备栏按版本前置条件写回仓储。
+// 版本冲突会原样返回给调用方，由上层回滚槽位与背包搬运后决定是否重新加载。
 func (s *Service) saveLocked(playerID string) error {
 	if s.repo == nil {
 		return nil
 	}
-	return s.repo.SaveSnapshot(playerID, s.snapshotLocked(playerID))
+	nextVersion, err := s.repo.SaveSnapshotVersioned(playerID, s.snapshotLocked(playerID), s.versions[playerID])
+	if err != nil {
+		return err
+	}
+	s.versions[playerID] = nextVersion
+	return nil
 }
 
 func (s *Service) itemTemplateLocked(itemID string) (Template, bool) {
