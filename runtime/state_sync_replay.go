@@ -40,6 +40,46 @@ func (r *Runtime) ensureSceneSyncCollector(zoneID, sceneID, playerID string) *sc
 	return collector
 }
 
+// deleteSceneSyncCollector 释放指定玩家的观察者收敛器。
+// 收敛器以玩家为键且持有单场景可见集与回放窗口，玩家断线或换场景后必须显式删除，
+// 否则历史会话状态会一直留在运行时里，重连时还可能被错误复用。
+func (r *Runtime) deleteSceneSyncCollector(playerID string) {
+	if r == nil || playerID == "" {
+		return
+	}
+	r.sceneSyncCollectors.Delete(playerID)
+}
+
+// deleteSceneSyncCollectorsForScene 释放指定场景下所有玩家的观察者收敛器。
+// 场景销毁后这些收敛器的场景引用与回放窗口都不再有意义，继续保留只会泄漏内存。
+// 使用 CompareAndDelete 只删除本次遍历看到的条目，避免误删场景销毁过程中刚重连生成的新收敛器。
+func (r *Runtime) deleteSceneSyncCollectorsForScene(zoneID, sceneID string) {
+	if r == nil || zoneID == "" || sceneID == "" {
+		return
+	}
+
+	type staleCollector struct {
+		playerID string
+		entry    *playerSceneSyncCollector
+	}
+	stale := make([]staleCollector, 0)
+	r.sceneSyncCollectors.Range(func(key, value any) bool {
+		playerID, ok := key.(string)
+		if !ok || playerID == "" {
+			return true
+		}
+		entry, ok := value.(*playerSceneSyncCollector)
+		if !ok || entry == nil || entry.zoneID != zoneID || entry.sceneID != sceneID {
+			return true
+		}
+		stale = append(stale, staleCollector{playerID: playerID, entry: entry})
+		return true
+	})
+	for _, item := range stale {
+		r.sceneSyncCollectors.CompareAndDelete(item.playerID, item.entry)
+	}
+}
+
 func (r *Runtime) resetSceneSyncCollector(zoneID, sceneID, playerID string, scene *world.Scene) *sceneSyncCollector {
 	if r == nil || playerID == "" || scene == nil {
 		return nil

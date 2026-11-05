@@ -860,12 +860,15 @@ func (r *Runtime) DisconnectPlayer(playerID string) error {
 	connectionID := playerCtx.ConnectionID()
 	if connectionID == "" {
 		r.heartbeats.Delete(playerID)
+		r.deleteSceneSyncCollector(playerID)
 		return nil
 	}
 	if err := r.gateway.Disconnect(connectionID); err != nil {
 		return err
 	}
 	r.heartbeats.Delete(playerID)
+	// 断线后本轮会话的观察者收敛器不再可用：保留会让同一玩家反复重连时累积历史状态。
+	r.deleteSceneSyncCollector(playerID)
 	return nil
 }
 
@@ -1054,6 +1057,8 @@ func (r *Runtime) TransferPlayer(playerID, zoneID, sceneID string) (*world.Scene
 		}
 	}
 	playerCtx.SetLocation(zoneID, sceneID)
+	// 收敛器保存的是旧场景的可见集与回放窗口，换场景后必须丢弃，避免把旧场景对象误判为仍在视野内。
+	r.deleteSceneSyncCollector(playerID)
 	return targetScene.EnterTransferredPlayer(playerCtx, transferredFrom), nil
 }
 
@@ -2130,6 +2135,8 @@ func (r *Runtime) cleanupInstanceSceneArtifacts(instanceID, zoneID, sceneID stri
 	r.clearSceneCombatFormulaBindings(zoneID, sceneID)
 	r.ClearSceneReviveDestination(zoneID, sceneID)
 	r.ClearSceneInstanceResetPlayerPlacement(zoneID, sceneID)
+	// 场景销毁后该场景内玩家的观察者收敛器同步释放，避免跟随已删除场景长期驻留。
+	r.deleteSceneSyncCollectorsForScene(zoneID, sceneID)
 
 	r.sceneReplayMu.Lock()
 	delete(r.sceneReplayWindows, sceneReplayKey(zoneID, sceneID))

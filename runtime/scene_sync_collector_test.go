@@ -3,11 +3,13 @@ package runtime
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/QTTQ/nano-master/connection"
 	"github.com/QTTQ/nano-master/world"
 	"github.com/QTTQ/nano-master/world/swarm"
 )
@@ -372,4 +374,130 @@ func waitForSceneVersionAtLeast(t *testing.T, scene *world.Scene, version uint64
 		time.Sleep(time.Millisecond)
 	}
 	t.Fatalf("expected scene version to reach at least %d, got %d", version, scene.SyncVersion())
+}
+
+// TestSceneSyncCollectorsReleasedOnPlayerDisconnect 验证同一玩家反复连接断开后，
+// 运行时不会持续保留上一轮会话的观察者收敛器。
+// 收敛器持有对象可见集和回放窗口，如果断线不释放，长时间运行会按历史会话数量线性增长。
+func TestSceneSyncCollectorsReleasedOnPlayerDisconnect(t *testing.T) {
+	r := New()
+	zone := world.NewZone("collector-cleanup-zone")
+	scene := world.NewScene("collector-cleanup-scene", time.Second)
+	zone.AddScene(scene)
+	r.World().AddZone(zone)
+	scene.Enter(world.NewMonster("collector-cleanup-slime", 4, 6, 80))
+
+	const rounds = 5
+	playerID := "collector-cleanup-player"
+	var previous *sceneSyncCollector
+	for round := 0; round < rounds; round++ {
+		conn := connection.NewMemory(fmt.Sprintf("collector-cleanup-conn-%d", round))
+		playerCtx := r.gateway.BindPlayer(conn, playerID)
+		playerCtx.SetLocation(zone.ID(), scene.ID())
+		// 直接进入场景而不启动运行时场景泵，避免后台派发在本测试里制造额外的收敛器。
+		if round == 0 {
+			scene.EnterPlayer(playerCtx)
+		}
+		collector := r.ensureSceneSyncCollector(zone.ID(), scene.ID(), playerID)
+		if collector == nil {
+			t.Fatalf("round %d expected collector to be created", round)
+		}
+		// 重连必须拿到全新的收敛器，不能复用上一轮会话残留的可见集与回放窗口。
+		if previous != nil && collector == previous {
+			t.Fatalf("round %d expected a fresh collector after reconnect", round)
+		}
+		previous = collector
+		_, _ = collector.BuildFrame(scene, scene.SyncView())
+		if err := r.DisconnectPlayer(playerID); err != nil {
+			t.Fatalf("round %d disconnect player: %v", round, err)
+		}
+		if got := countSceneSyncCollectors(r, "", ""); got != 0 {
+			t.Fatalf("round %d expected no collector left after disconnect, got %d", round, got)
+		}
+	}
+}
+
+// TestSceneSyncCollectorReleasedOnSceneTransfer 验证玩家换场景后旧场景的收敛器不会残留。
+// 收敛器以玩家为键但保存的是单场景可见集，换场景后旧条目必须立即失效。
+func TestSceneSyncCollectorReleasedOnSceneTransfer(t *testing.T) {
+	r := New()
+	zoneID := "collector-transfer-zone"
+	from := world.NewScene("collector-transfer-from", time.Second)
+	to := world.NewScene("collector-transfer-to", time.Second)
+	zone := world.NewZone(zoneID)
+	zone.AddScene(from)
+	zone.AddScene(to)
+	r.World().AddZone(zone)
+	// 源场景需要有可见目标，首帧才会真正写入收敛器状态。
+	from.Enter(world.NewMonster("collector-transfer-slime", 4, 6, 80))
+
+	playerID := "collector-transfer-player"
+	playerCtx := r.gateway.BindPlayer(connection.NewMemory("collector-transfer-conn"), playerID)
+	playerCtx.SetLocation(zoneID, from.ID())
+	from.EnterPlayer(playerCtx)
+	collector := r.ensureSceneSyncCollector(zoneID, from.ID(), playerID)
+	if collector == nil {
+		t.Fatal("expected collector to be created")
+	}
+	_, _ = collector.BuildFrame(from, from.SyncView())
+
+	if _, err := r.TransferPlayer(playerID, zoneID, to.ID()); err != nil {
+		t.Fatalf("transfer player: %v", err)
+	}
+	if got := countSceneSyncCollectors(r, zoneID, from.ID()); got != 0 {
+		t.Fatalf("expected no collector left in source scene after transfer, got %d", got)
+	}
+}
+
+// TestCleanupInstanceSceneArtifactsReleasesSceneCollectors 验证副本场景销毁时，
+// 该场景内玩家的收敛器会一并清理，不会跟随场景生命周期继续留在运行时里。
+func TestCleanupInstanceSceneArtifactsReleasesSceneCollectors(t *testing.T) {
+	r := New()
+	zoneID := "collector-scene-cleanup-zone"
+	instanceScene := world.NewScene("collector-scene-cleanup-instance", time.Second)
+	keepScene := world.NewScene("collector-scene-cleanup-keep", time.Second)
+	zone := world.NewZone(zoneID)
+	zone.AddScene(instanceScene)
+	zone.AddScene(keepScene)
+	r.World().AddZone(zone)
+
+	if collector := r.ensureSceneSyncCollector(zoneID, instanceScene.ID(), "cleanup-instance-player"); collector == nil {
+		t.Fatal("expected instance scene collector to be created")
+	}
+	if collector := r.ensureSceneSyncCollector(zoneID, keepScene.ID(), "cleanup-keep-player"); collector == nil {
+		t.Fatal("expected kept scene collector to be created")
+	}
+
+	r.cleanupInstanceSceneArtifacts("collector-scene-cleanup-instance-id", zoneID, instanceScene.ID())
+
+	if got := countSceneSyncCollectors(r, zoneID, instanceScene.ID()); got != 0 {
+		t.Fatalf("expected instance scene collectors to be removed, got %d", got)
+	}
+	if got := countSceneSyncCollectors(r, zoneID, keepScene.ID()); got != 1 {
+		t.Fatalf("expected unrelated scene collector to be kept, got %d", got)
+	}
+}
+
+// countSceneSyncCollectors 统计运行时当前持有的观察者收敛器数量。
+// zoneID 与 sceneID 都为空时统计全部，否则只统计指定场景，供泄漏回归测试断言使用。
+func countSceneSyncCollectors(r *Runtime, zoneID, sceneID string) int {
+	if r == nil {
+		return 0
+	}
+	count := 0
+	r.sceneSyncCollectors.Range(func(_, value interface{}) bool {
+		entry, ok := value.(*playerSceneSyncCollector)
+		if !ok || entry == nil {
+			return true
+		}
+		if zoneID == "" && sceneID == "" {
+			count++
+			return true
+		}
+		if entry.zoneID == zoneID && entry.sceneID == sceneID {
+			count++
+		}
+		return true
+	})
+	return count
 }
