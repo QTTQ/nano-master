@@ -50,6 +50,20 @@ func (r *Runtime) deleteSceneSyncCollector(playerID string) {
 	r.sceneSyncCollectors.Delete(playerID)
 }
 
+// deleteSceneSyncCollectorIfCurrent 只删除本次派发实际持有的那一个观察者收敛器。
+// 断线清理与重连可能并发，按玩家 ID 直接删除会误删刚建立的新会话收敛器，
+// 因此这里用 CompareAndDelete 只回收指针仍然一致的条目。
+func (r *Runtime) deleteSceneSyncCollectorIfCurrent(playerID string, collector *sceneSyncCollector) {
+	if r == nil || playerID == "" || collector == nil {
+		return
+	}
+	if value, ok := r.sceneSyncCollectors.Load(playerID); ok {
+		if entry, ok := value.(*playerSceneSyncCollector); ok && entry != nil && entry.collector == collector {
+			r.sceneSyncCollectors.CompareAndDelete(playerID, entry)
+		}
+	}
+}
+
 // deleteSceneSyncCollectorsForScene 释放指定场景下所有玩家的观察者收敛器。
 // 场景销毁后这些收敛器的场景引用与回放窗口都不再有意义，继续保留只会泄漏内存。
 // 使用 CompareAndDelete 只删除本次遍历看到的条目，避免误删场景销毁过程中刚重连生成的新收敛器。

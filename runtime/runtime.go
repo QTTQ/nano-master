@@ -883,16 +883,53 @@ func (r *Runtime) DisconnectPlayer(playerID string) error {
 	connectionID := playerCtx.ConnectionID()
 	if connectionID == "" {
 		r.heartbeats.Delete(playerID)
-		r.deleteSceneSyncCollector(playerID)
+		r.clearPlayerRuntimeState(playerID)
 		return nil
 	}
 	if err := r.gateway.Disconnect(connectionID); err != nil {
 		return err
 	}
 	r.heartbeats.Delete(playerID)
-	// 断线后本轮会话的观察者收敛器不再可用：保留会让同一玩家反复重连时累积历史状态。
-	r.deleteSceneSyncCollector(playerID)
+	// 断线后本轮会话的运行态不再可用：保留会让同一玩家反复重连时累积历史状态。
+	r.clearPlayerRuntimeState(playerID)
 	return nil
+}
+
+// clearPlayerRuntimeState 释放所有按玩家存储的会话级运行时状态。
+// 断线后这些状态不再有权威来源：导航任务、同步游标、决策历史、施法、战斗迁移、
+// 复活冷却与保护期如果继续保留，既会让重连复用上一轮会话数据，也会让长跑进程按会话数增长。
+// 复活落点（reviveDestinations）是业务配置，快照版本（playerSnapshotVersions）是全局单调序列，
+// 二者都不随会话清理。
+func (r *Runtime) clearPlayerRuntimeState(playerID string) {
+	if r == nil || playerID == "" {
+		return
+	}
+
+	r.clearMoveTask(playerID)
+	r.clearActiveSkillCast(playerID)
+
+	r.combatStateMu.Lock()
+	delete(r.lastCombatTransitions, playerID)
+	r.combatStateMu.Unlock()
+
+	r.syncCursorMu.Lock()
+	delete(r.stateSyncCursors, playerID)
+	r.syncCursorMu.Unlock()
+
+	r.stateSyncDecisionMu.Lock()
+	delete(r.lastStateSyncDecisions, playerID)
+	delete(r.stateSyncDecisionHistories, playerID)
+	r.stateSyncDecisionMu.Unlock()
+
+	// 复活冷却没有独立定时器；保护期与安全区行动锁必须先停表再删除，
+	// 否则到期回调会把已经离场的玩家重新写回运行时。
+	r.clearReviveCooldown(playerID)
+	r.clearReviveProtection(playerID)
+	r.clearSafeReviveActionLock(playerID)
+	r.clearPendingReviveDestinationKind(playerID)
+
+	// 观察者收敛器持有单场景可见集与回放窗口，重连必须重新建立。
+	r.deleteSceneSyncCollector(playerID)
 }
 
 // ConnectAuthenticatedPlayer 通过凭证完成鉴权后接入玩家。
@@ -1860,6 +1897,13 @@ func (r *Runtime) dispatchSceneEvent(zoneID, sceneID string, scene *world.Scene,
 		}
 
 		collector := r.ensureSceneSyncCollector(zoneID, sceneID, target.ID())
+		// 派发与断线可能并发：本轮按旧玩家快照建好的收敛器，可能刚好落在断线删除之后。
+		// 这里以连接为权威做二次校验，玩家已离场就只回收本次持有的那一个收敛器，
+		// 避免在途派发补建出没有归属的孤儿实例，同时不误删重连生成的新收敛器。
+		if playerCtx := r.gateway.Player(target.ID()); playerCtx == nil || playerCtx.Connection() == nil {
+			r.deleteSceneSyncCollectorIfCurrent(target.ID(), collector)
+			continue
+		}
 		frame, ok := collector.BuildFrame(scene, syncView)
 		if !ok {
 			if collector.NeedsSnapshotCorrection() {

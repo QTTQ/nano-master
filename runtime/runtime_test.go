@@ -7596,9 +7596,6 @@ func TestRuntimeReconnectAfterTransferKeepsReviveProtectionAndCurrentSceneSnapsh
 	if _, err := r.TransferPlayer("revive-protect-reconnect-transfer-target", "revive-protect-reconnect-transfer-zone", "revive-protect-reconnect-transfer-scene-b"); err != nil {
 		t.Fatalf("transfer target: %v", err)
 	}
-	if err := r.DisconnectPlayer("revive-protect-reconnect-transfer-target"); err != nil {
-		t.Fatalf("disconnect target: %v", err)
-	}
 
 	newConn := connection.NewMemory("revive-protect-reconnect-transfer-new")
 	snapshot, err := r.ReconnectPlayer(newConn, "revive-protect-reconnect-transfer-target")
@@ -7676,9 +7673,6 @@ func TestRuntimeReconnectAfterTransferRoutesReviveProtectionExpiryBroadcastToCur
 	if _, err := r.TransferPlayer("revive-protect-reconnect-expire-target", "revive-protect-reconnect-expire-zone", "revive-protect-reconnect-expire-scene-b"); err != nil {
 		t.Fatalf("transfer target: %v", err)
 	}
-	if err := r.DisconnectPlayer("revive-protect-reconnect-expire-target"); err != nil {
-		t.Fatalf("disconnect target: %v", err)
-	}
 
 	newConn := connection.NewMemory("revive-protect-reconnect-expire-new")
 	if _, err := r.ReconnectPlayer(newConn, "revive-protect-reconnect-expire-target"); err != nil {
@@ -7745,9 +7739,6 @@ func TestRuntimeReconnectAfterTransferKeepsSafeReviveActionLockAndCurrentSceneSn
 
 	if _, err := r.TransferPlayer("safe-lock-reconnect-transfer-target", "safe-lock-reconnect-transfer-zone", "safe-lock-reconnect-transfer-scene-b"); err != nil {
 		t.Fatalf("transfer target: %v", err)
-	}
-	if err := r.DisconnectPlayer("safe-lock-reconnect-transfer-target"); err != nil {
-		t.Fatalf("disconnect target: %v", err)
 	}
 
 	newConn := connection.NewMemory("safe-lock-reconnect-transfer-new")
@@ -7823,9 +7814,6 @@ func TestRuntimeReconnectAfterTransferRoutesSafeReviveActionLockExpiryBroadcastT
 
 	if _, err := r.TransferPlayer("safe-lock-reconnect-expire-target", "safe-lock-reconnect-expire-zone", "safe-lock-reconnect-expire-scene-b"); err != nil {
 		t.Fatalf("transfer target: %v", err)
-	}
-	if err := r.DisconnectPlayer("safe-lock-reconnect-expire-target"); err != nil {
-		t.Fatalf("disconnect target: %v", err)
 	}
 
 	newConn := connection.NewMemory("safe-lock-reconnect-expire-new")
@@ -14799,8 +14787,10 @@ func TestRuntimeReconnectPlayerInInstanceKeepsRecoverableCombatStateAfterDisconn
 	if !combat.SkillCooldownReadyAt["blink"].After(time.Now()) {
 		t.Fatalf("expected reconnect combat snapshot to keep blink cooldown, got %+v", combat.SkillCooldownReadyAt)
 	}
-	if combat.LastTransition == nil || combat.LastTransition.Reason != "disconnect" || combat.LastTransition.ReasonType != rt.CombatTransitionReasonTypeCast {
-		t.Fatalf("expected reconnect combat snapshot to keep disconnect transition, got %+v", combat.LastTransition)
+	// 断线清理会释放会话级战斗迁移记录：可恢复的战斗态来自 buffs/skills 服务，
+	// 但“上一轮会话最后发生了什么迁移”属于单次会话诊断信息，不应跨会话保留。
+	if combat.LastTransition != nil {
+		t.Fatalf("expected disconnect cleanup not to carry stale combat transition, got %+v", combat.LastTransition)
 	}
 
 	decision, ok := r.LastStateSyncDecision("instance-combat-reconnect-player")
@@ -14815,8 +14805,8 @@ func TestRuntimeReconnectPlayerInInstanceKeepsRecoverableCombatStateAfterDisconn
 	if !strings.Contains(payloads, "\"kind\":\"snapshot\"") || !strings.Contains(payloads, instance.SceneID) {
 		t.Fatalf("expected reconnect payload for instance snapshot, got %s", payloads)
 	}
-	if !strings.Contains(payloads, "\"playerState\"") || !strings.Contains(payloads, "\"reason\":\"disconnect\"") {
-		t.Fatalf("expected reconnect payload to expose disconnect recovery state, got %s", payloads)
+	if !strings.Contains(payloads, "\"playerState\"") || strings.Contains(payloads, "\"reason\":\"disconnect\"") {
+		t.Fatalf("expected reconnect payload to rebuild combat state without stale disconnect transition, got %s", payloads)
 	}
 	if strings.Contains(payloads, "\"casting\":") {
 		t.Fatalf("expected reconnect snapshot payload not to resume interrupted cast details, got %s", payloads)
