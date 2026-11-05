@@ -18721,3 +18721,112 @@ func joinPayloads(outbox [][]byte) string {
 	}
 	return strings.Join(parts, "\n")
 }
+
+// TestNewWithRepositoriesWiresPersistentBusinessServices 验证运行时主入口可以直接接收
+// 业务服务仓储：服务写入会落到注入仓储，新建运行时也能从同一仓储恢复状态。
+func TestNewWithRepositoriesWiresPersistentBusinessServices(t *testing.T) {
+	invRepo := &runtimeInventoryRepoStub{saved: map[string][]inventory.ItemStack{}}
+	equipRepo := &runtimeEquipmentRepoStub{saved: map[string][]equipment.Entry{}}
+	warehouseRepo := &runtimeWarehouseRepoStub{
+		savedPlayer: map[string][]inventory.ItemStack{},
+		savedShared: map[string][]inventory.ItemStack{},
+	}
+	repos := rt.Repositories{
+		Inventory: invRepo,
+		Equipment: equipRepo,
+		Warehouse: warehouseRepo,
+	}
+
+	r := rt.NewWithRepositories(repos)
+	if err := r.Inventory().Grant("hero-repo", "iron-sword", 1); err != nil {
+		t.Fatalf("grant sword: %v", err)
+	}
+	if len(invRepo.saved["hero-repo"]) != 1 {
+		t.Fatalf("expected inventory grant to persist, got %+v", invRepo.saved["hero-repo"])
+	}
+	if err := r.Equipment().Equip("hero-repo", "weapon", "iron-sword"); err != nil {
+		t.Fatalf("equip sword: %v", err)
+	}
+	if len(equipRepo.saved["hero-repo"]) != 1 || equipRepo.saved["hero-repo"][0].ItemID != "iron-sword" {
+		t.Fatalf("expected equipment to persist, got %+v", equipRepo.saved["hero-repo"])
+	}
+
+	if err := r.Inventory().Grant("hero-repo", "potion", 2); err != nil {
+		t.Fatalf("grant potion: %v", err)
+	}
+	if err := r.Warehouse().Deposit("hero-repo", "potion", 1); err != nil {
+		t.Fatalf("deposit potion: %v", err)
+	}
+	if len(warehouseRepo.savedPlayer["hero-repo"]) != 1 || warehouseRepo.savedPlayer["hero-repo"][0].Quantity != 1 {
+		t.Fatalf("expected warehouse deposit to persist, got %+v", warehouseRepo.savedPlayer["hero-repo"])
+	}
+
+	restarted := rt.NewWithRepositories(repos)
+	slot, ok := restarted.Equipment().Slot("hero-repo", "weapon")
+	if !ok || slot.ItemID != "iron-sword" {
+		t.Fatalf("expected equipment restored after restart, got %+v ok=%v", slot, ok)
+	}
+	if got := restarted.Warehouse().Count("hero-repo", "potion"); got != 1 {
+		t.Fatalf("expected warehouse stock restored after restart, got %d", got)
+	}
+}
+
+// runtimeInventoryRepoStub 是运行时注入测试用的背包仓储。
+type runtimeInventoryRepoStub struct {
+	saved map[string][]inventory.ItemStack
+}
+
+// Snapshot 返回玩家背包快照。
+func (r *runtimeInventoryRepoStub) Snapshot(playerID string) ([]inventory.ItemStack, error) {
+	return append([]inventory.ItemStack(nil), r.saved[playerID]...), nil
+}
+
+// SaveSnapshot 保存玩家背包快照。
+func (r *runtimeInventoryRepoStub) SaveSnapshot(playerID string, snapshot []inventory.ItemStack) error {
+	r.saved[playerID] = append([]inventory.ItemStack(nil), snapshot...)
+	return nil
+}
+
+// runtimeEquipmentRepoStub 是运行时注入测试用的装备仓储。
+type runtimeEquipmentRepoStub struct {
+	saved map[string][]equipment.Entry
+}
+
+// Snapshot 返回玩家装备栏快照。
+func (r *runtimeEquipmentRepoStub) Snapshot(playerID string) ([]equipment.Entry, error) {
+	return append([]equipment.Entry(nil), r.saved[playerID]...), nil
+}
+
+// SaveSnapshot 保存玩家装备栏快照。
+func (r *runtimeEquipmentRepoStub) SaveSnapshot(playerID string, entries []equipment.Entry) error {
+	r.saved[playerID] = append([]equipment.Entry(nil), entries...)
+	return nil
+}
+
+// runtimeWarehouseRepoStub 是运行时注入测试用的仓库仓储。
+type runtimeWarehouseRepoStub struct {
+	savedPlayer map[string][]inventory.ItemStack
+	savedShared map[string][]inventory.ItemStack
+}
+
+// Snapshot 返回玩家仓库快照。
+func (r *runtimeWarehouseRepoStub) Snapshot(playerID string) ([]inventory.ItemStack, error) {
+	return append([]inventory.ItemStack(nil), r.savedPlayer[playerID]...), nil
+}
+
+// SaveSnapshot 保存玩家仓库快照。
+func (r *runtimeWarehouseRepoStub) SaveSnapshot(playerID string, items []inventory.ItemStack) error {
+	r.savedPlayer[playerID] = append([]inventory.ItemStack(nil), items...)
+	return nil
+}
+
+// SharedSnapshot 返回共享仓库快照。
+func (r *runtimeWarehouseRepoStub) SharedSnapshot(sharedID string) ([]inventory.ItemStack, error) {
+	return append([]inventory.ItemStack(nil), r.savedShared[sharedID]...), nil
+}
+
+// SaveSharedSnapshot 保存共享仓库快照。
+func (r *runtimeWarehouseRepoStub) SaveSharedSnapshot(sharedID string, items []inventory.ItemStack) error {
+	r.savedShared[sharedID] = append([]inventory.ItemStack(nil), items...)
+	return nil
+}

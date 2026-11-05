@@ -180,27 +180,50 @@ type outboundEvent struct {
 // 它适合集中注入首通、额外抽取次数或特殊分配规则，避免业务层每次结算都手工拼装 loot.Context。
 type InstanceLootContextEnricher func(instance matchmaking.Instance, progress instances.Progress) loot.Context
 
-// New 创建一个干净的运行时实例。
+// Repositories 汇总运行时内建业务服务的仓储注入点。
+// 所有字段都允许为空：为空时对应服务保持内存实现；需要持久化的业务在构造运行时时显式传入。
+type Repositories struct {
+	Inventory    inventory.Repository
+	Mail         mail.Repository
+	Equipment    equipment.Repository
+	Warehouse    warehouse.Repository
+	Social       social.Repository
+	Stats        stats.Repository
+	Skills       skills.Repository
+	Buffs        buffs.Repository
+	Quests       quests.Repository
+	Achievements achievements.Repository
+	Economy      economy.Repository
+}
+
+// New 创建一个全部使用内存实现的运行时实例。
 func New() *Runtime {
+	return NewWithRepositories(Repositories{})
+}
+
+// NewWithRepositories 按显式注入的业务服务仓储创建运行时。
+// 运行时不会在这里做“仓储缺失就静默降级”的推断：传入什么仓储就装配什么实现，
+// 未传仓储的服务使用默认内存实现。装备与仓库的仓储需要同时满足背包搬运的一致性语义。
+func NewWithRepositories(repos Repositories) *Runtime {
 	r := &Runtime{
 		gateway: gateway.New(),
 		world:   world.NewWorld(),
 		metrics: NewMetrics(),
 	}
-	r.inventory = inventory.New()
-	r.mail = mail.New(r.inventory, runtimeNotifier{runtime: r})
-	r.equipment = equipment.New(r.inventory)
-	r.warehouse = warehouse.New(r.inventory)
+	r.inventory = inventory.NewWithRepository(repos.Inventory)
+	r.mail = mail.NewWithRepository(r.inventory, runtimeNotifier{runtime: r}, repos.Mail)
+	r.equipment = equipment.NewWithRepository(r.inventory, repos.Equipment)
+	r.warehouse = warehouse.NewWithRepository(r.inventory, repos.Warehouse)
 	r.broadcast = broadcast.New(runtimeDispatcher{runtime: r})
 	r.chat = chat.New(runtimeChatDispatcher{runtime: r})
-	r.social = social.New()
-	r.stats = stats.New()
-	r.skills = skills.New()
-	r.buffs = buffs.New()
+	r.social = social.NewWithRepository(repos.Social)
+	r.stats = stats.NewWithRepository(repos.Stats)
+	r.skills = skills.NewWithRepository(repos.Skills)
+	r.buffs = buffs.NewWithRepository(repos.Buffs)
 	r.buffs.SetObserver(runtimeBuffObserver{runtime: r})
-	r.quests = quests.New()
-	r.achievements = achievements.New()
-	r.economy = economy.New(r.inventory)
+	r.quests = quests.NewWithRepository(repos.Quests)
+	r.achievements = achievements.NewWithRepository(repos.Achievements)
+	r.economy = economy.NewWithRepository(r.inventory, repos.Economy)
 	r.loot = loot.New(r.economy, nil)
 	r.trade = trade.NewWithAssets(r.inventory, r.economy)
 	r.auction = auction.NewWithAssets(r.inventory, r.economy)

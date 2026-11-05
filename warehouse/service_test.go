@@ -1,6 +1,7 @@
 package warehouse_test
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/QTTQ/nano-master/inventory"
@@ -352,4 +353,166 @@ func TestServiceSharedWarehouseDeniesUnknownPlayerWhenAclExists(t *testing.T) {
 	if err := svc.WithdrawShared("guild-vault", "hero-stranger", "apple", 1); err != warehouse.ErrSharedWarehouseAccessDenied {
 		t.Fatalf("expected stranger withdraw denial, got %v", err)
 	}
+}
+
+// TestServiceLoadsAndPersistsWarehouseThroughRepository 验证仓库可以显式注入仓储：
+// 首次读取从仓储加载，存入后把新快照写回，并能在新实例上重新读到。
+func TestServiceLoadsAndPersistsWarehouseThroughRepository(t *testing.T) {
+	repo := &warehouseStubRepository{
+		playerSnapshots: map[string][]inventory.ItemStack{
+			"hero-repo": {{ItemID: "potion", Quantity: 3}},
+		},
+	}
+	svc := warehouse.NewWithRepository(inventory.New(), repo)
+	if got := svc.Count("hero-repo", "potion"); got != 3 {
+		t.Fatalf("expected repository-backed warehouse potion 3, got %d", got)
+	}
+
+	inv := inventory.New()
+	if err := inv.Grant("hero-repo", "potion", 1); err != nil {
+		t.Fatalf("grant potion: %v", err)
+	}
+	persistent := warehouse.NewWithRepository(inv, repo)
+	if err := persistent.Deposit("hero-repo", "potion", 1); err != nil {
+		t.Fatalf("deposit potion: %v", err)
+	}
+	if saved := repo.savedPlayer["hero-repo"]; len(saved) != 1 || saved[0].ItemID != "potion" || saved[0].Quantity != 4 {
+		t.Fatalf("expected repository save with potion x4, got %+v", saved)
+	}
+
+	reloaded := warehouse.NewWithRepository(inventory.New(), repo)
+	if got := reloaded.Count("hero-repo", "potion"); got != 4 {
+		t.Fatalf("expected reloaded warehouse potion 4, got %d", got)
+	}
+}
+
+// TestServiceDepositRollsBackInventoryWhenRepositorySaveFails 验证仓库存入保存失败时，
+// 已从背包扣掉的物品会退回背包，不会出现仓库和背包同时缺失物品的中间态。
+func TestServiceDepositRollsBackInventoryWhenRepositorySaveFails(t *testing.T) {
+	repo := &warehouseStubRepository{saveErr: errors.New("warehouse save failed")}
+	inv := inventory.New()
+	if err := inv.Grant("hero-deposit-fail", "potion", 2); err != nil {
+		t.Fatalf("grant potion: %v", err)
+	}
+	svc := warehouse.NewWithRepository(inv, repo)
+
+	if err := svc.Deposit("hero-deposit-fail", "potion", 2); err == nil {
+		t.Fatal("expected deposit to surface repository save error")
+	}
+	if got := inv.Count("hero-deposit-fail", "potion"); got != 2 {
+		t.Fatalf("expected potion rolled back into inventory, got %d", got)
+	}
+	if got := svc.Count("hero-deposit-fail", "potion"); got != 0 {
+		t.Fatalf("expected warehouse stock rolled back to 0, got %d", got)
+	}
+}
+
+// TestServiceWithdrawRestoresStockWhenRepositorySaveFails 验证仓库取出保存失败时，
+// 仓库库存会恢复，背包也不会重复拿到物品。
+func TestServiceWithdrawRestoresStockWhenRepositorySaveFails(t *testing.T) {
+	repo := &warehouseStubRepository{
+		playerSnapshots: map[string][]inventory.ItemStack{
+			"hero-withdraw-fail": {{ItemID: "potion", Quantity: 3}},
+		},
+		saveErr: errors.New("warehouse save failed"),
+	}
+	inv := inventory.New()
+	svc := warehouse.NewWithRepository(inv, repo)
+
+	if err := svc.Withdraw("hero-withdraw-fail", "potion", 2); err == nil {
+		t.Fatal("expected withdraw to surface repository save error")
+	}
+	if got := inv.Count("hero-withdraw-fail", "potion"); got != 0 {
+		t.Fatalf("expected inventory to stay empty after rolled-back withdraw, got %d", got)
+	}
+	if got := svc.Count("hero-withdraw-fail", "potion"); got != 3 {
+		t.Fatalf("expected warehouse stock restored to 3, got %d", got)
+	}
+}
+
+// TestServicePersistsSharedWarehouseThroughRepository 验证共享仓库与个人仓库一样会落盘，
+// 避免共享资产只存在内存里、重启后丢失。
+func TestServicePersistsSharedWarehouseThroughRepository(t *testing.T) {
+	repo := &warehouseStubRepository{
+		sharedSnapshots: map[string][]inventory.ItemStack{
+			"guild-vault": {{ItemID: "apple", Quantity: 5}},
+		},
+	}
+	inv := inventory.New()
+	if err := inv.Grant("hero-shared", "apple", 1); err != nil {
+		t.Fatalf("grant apple: %v", err)
+	}
+	svc := warehouse.NewWithRepository(inv, repo)
+
+	if got := svc.SharedCount("guild-vault", "apple"); got != 5 {
+		t.Fatalf("expected repository-backed shared apple 5, got %d", got)
+	}
+	if err := svc.DepositShared("guild-vault", "hero-shared", "apple", 1); err != nil {
+		t.Fatalf("deposit shared apple: %v", err)
+	}
+	if saved := repo.savedShared["guild-vault"]; len(saved) != 1 || saved[0].Quantity != 6 {
+		t.Fatalf("expected repository shared save with apple x6, got %+v", saved)
+	}
+}
+
+// warehouseStubRepository 是仓库测试用的内存仓储，支持个人仓库、共享仓库与保存失败注入。
+type warehouseStubRepository struct {
+	playerSnapshots map[string][]inventory.ItemStack
+	sharedSnapshots map[string][]inventory.ItemStack
+	savedPlayer     map[string][]inventory.ItemStack
+	savedShared     map[string][]inventory.ItemStack
+	saveErr         error
+}
+
+// Snapshot 返回指定玩家的仓库快照。
+func (r *warehouseStubRepository) Snapshot(playerID string) ([]inventory.ItemStack, error) {
+	return cloneWarehouseStacks(r.playerSnapshots[playerID]), nil
+}
+
+// SaveSnapshot 保存指定玩家的仓库快照。
+func (r *warehouseStubRepository) SaveSnapshot(playerID string, items []inventory.ItemStack) error {
+	if r.saveErr != nil {
+		return r.saveErr
+	}
+	if r.savedPlayer == nil {
+		r.savedPlayer = map[string][]inventory.ItemStack{}
+	}
+	snapshot := cloneWarehouseStacks(items)
+	r.savedPlayer[playerID] = snapshot
+	if r.playerSnapshots == nil {
+		r.playerSnapshots = map[string][]inventory.ItemStack{}
+	}
+	r.playerSnapshots[playerID] = snapshot
+	return nil
+}
+
+// SharedSnapshot 返回指定共享仓库的快照。
+func (r *warehouseStubRepository) SharedSnapshot(sharedID string) ([]inventory.ItemStack, error) {
+	return cloneWarehouseStacks(r.sharedSnapshots[sharedID]), nil
+}
+
+// SaveSharedSnapshot 保存指定共享仓库的快照。
+func (r *warehouseStubRepository) SaveSharedSnapshot(sharedID string, items []inventory.ItemStack) error {
+	if r.saveErr != nil {
+		return r.saveErr
+	}
+	if r.savedShared == nil {
+		r.savedShared = map[string][]inventory.ItemStack{}
+	}
+	snapshot := cloneWarehouseStacks(items)
+	r.savedShared[sharedID] = snapshot
+	if r.sharedSnapshots == nil {
+		r.sharedSnapshots = map[string][]inventory.ItemStack{}
+	}
+	r.sharedSnapshots[sharedID] = snapshot
+	return nil
+}
+
+func cloneWarehouseStacks(source []inventory.ItemStack) []inventory.ItemStack {
+	if len(source) == 0 {
+		return nil
+	}
+	out := make([]inventory.ItemStack, len(source))
+	copy(out, source)
+	return out
 }

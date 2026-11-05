@@ -46,6 +46,16 @@ type SharedAccess struct {
 	Withdraw bool `json:"withdraw"`
 }
 
+// Repository 定义仓库服务的仓储替换点。
+// 默认内存实现不加载也不保存；需要持久化时由业务显式注入。
+// 容量与共享仓库 ACL 属于启动期配置，不进入玩家存档；这里只持久化物品堆叠本身。
+type Repository interface {
+	Snapshot(playerID string) ([]inventory.ItemStack, error)
+	SaveSnapshot(playerID string, items []inventory.ItemStack) error
+	SharedSnapshot(sharedID string) ([]inventory.ItemStack, error)
+	SaveSharedSnapshot(sharedID string, items []inventory.ItemStack) error
+}
+
 // Service 提供玩家仓库的通用内存实现。
 // 它和背包分离，负责保存玩家长期存放的物品堆叠。
 type Service struct {
@@ -55,18 +65,30 @@ type Service struct {
 	sharedAccess    map[string]map[string]SharedAccess
 	playerCapacites map[string]int
 	sharedCapacites map[string]int
+	loadedPlayers   map[string]bool
+	loadedShared    map[string]bool
 	inv             *inventory.Service
+	repo            Repository
 }
 
 // New 创建仓库服务。
 func New(inv *inventory.Service) *Service {
+	return NewWithRepository(inv, nil)
+}
+
+// NewWithRepository 创建带仓储挂点的仓库服务。
+// 仓储只影响个人仓库与共享仓库的物品加载和保存，存取规则与背包搬运仍由本服务统一裁定。
+func NewWithRepository(inv *inventory.Service, repo Repository) *Service {
 	return &Service{
 		stocks:          map[string]map[string]int{},
 		sharedStocks:    map[string]map[string]int{},
 		sharedAccess:    map[string]map[string]SharedAccess{},
 		playerCapacites: map[string]int{},
 		sharedCapacites: map[string]int{},
+		loadedPlayers:   map[string]bool{},
+		loadedShared:    map[string]bool{},
 		inv:             inv,
+		repo:            repo,
 	}
 }
 
@@ -143,6 +165,9 @@ func (s *Service) Deposit(playerID, itemID string, quantity int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if err := s.ensurePlayerLoadedLocked(playerID); err != nil {
+		return err
+	}
 	stock := s.ensureStockLocked(playerID)
 	movedStacks := []inventory.ItemStack{{ItemID: itemID, Quantity: quantity}}
 
@@ -166,6 +191,14 @@ func (s *Service) Deposit(playerID, itemID string, quantity int) error {
 	for _, stack := range movedStacks {
 		addToStock(stock, stack.ItemID, stack.Quantity, stack.Bound)
 	}
+	if err := s.savePlayerLocked(playerID); err != nil {
+		// 保存失败时撤回仓库入库，并把已消耗的背包物品原样退回，保证背包与仓库总资产一致。
+		removeFromStock(stock, movedStacks)
+		if s.inv != nil {
+			_ = s.inv.ApplyStacks(playerID, movedStacks)
+		}
+		return err
+	}
 	return nil
 }
 
@@ -179,13 +212,24 @@ func (s *Service) DepositMany(playerID string, entries []TransferEntry) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if err := s.ensurePlayerLoadedLocked(playerID); err != nil {
+		return err
+	}
 	stock := s.ensureStockLocked(playerID)
 	plans, err := s.planDepositLocked(playerID, stock, entries)
 	if err != nil {
 		return err
 	}
-	for _, stack := range flattenPlannedTransfers(plans) {
+	movedStacks := flattenPlannedTransfers(plans)
+	for _, stack := range movedStacks {
 		addToStock(stock, stack.ItemID, stack.Quantity, stack.Bound)
+	}
+	if err := s.savePlayerLocked(playerID); err != nil {
+		removeFromStock(stock, movedStacks)
+		if s.inv != nil {
+			_ = s.inv.ApplyStacks(playerID, movedStacks)
+		}
+		return err
 	}
 	return nil
 }
@@ -199,6 +243,9 @@ func (s *Service) Withdraw(playerID, itemID string, quantity int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if err := s.ensurePlayerLoadedLocked(playerID); err != nil {
+		return err
+	}
 	stock := s.ensureStockLocked(playerID)
 	planned := planStackMovement(stockToCountMap(stock), itemID, quantity)
 	if stackQuantity(planned) < quantity {
@@ -210,6 +257,16 @@ func (s *Service) Withdraw(playerID, itemID string, quantity int) error {
 			restoreToStock(stock, planned)
 			return err
 		}
+	}
+	if err := s.savePlayerLocked(playerID); err != nil {
+		// 保存失败时先把背包刚收到的物品收回，再把仓库库存恢复，避免物品被复制。
+		if s.inv != nil {
+			for _, stack := range planned {
+				_ = s.inv.Consume(playerID, stack.ItemID, stack.Quantity)
+			}
+		}
+		restoreToStock(stock, planned)
+		return err
 	}
 	return nil
 }
@@ -227,8 +284,22 @@ func (s *Service) DepositShared(sharedID, playerID, itemID string, quantity int)
 	if !s.canAccessSharedLocked(sharedID, playerID, true) {
 		return ErrSharedWarehouseAccessDenied
 	}
+	if err := s.ensureSharedLoadedLocked(sharedID); err != nil {
+		return err
+	}
 	stock := s.ensureSharedStockLocked(sharedID)
-	return s.depositIntoStockLocked(stock, s.sharedCapacites[sharedID], playerID, itemID, quantity)
+	movedStacks, err := s.depositIntoStockLocked(stock, s.sharedCapacites[sharedID], playerID, itemID, quantity)
+	if err != nil {
+		return err
+	}
+	if err := s.saveSharedLocked(sharedID); err != nil {
+		removeFromStock(stock, movedStacks)
+		if s.inv != nil {
+			_ = s.inv.ApplyStacks(playerID, movedStacks)
+		}
+		return err
+	}
+	return nil
 }
 
 // WithdrawShared 把共享仓库中的物品取回到指定玩家背包。
@@ -243,8 +314,24 @@ func (s *Service) WithdrawShared(sharedID, playerID, itemID string, quantity int
 	if !s.canAccessSharedLocked(sharedID, playerID, false) {
 		return ErrSharedWarehouseAccessDenied
 	}
+	if err := s.ensureSharedLoadedLocked(sharedID); err != nil {
+		return err
+	}
 	stock := s.ensureSharedStockLocked(sharedID)
-	return s.withdrawFromStockLocked(stock, playerID, itemID, quantity)
+	planned, err := s.withdrawFromStockLocked(stock, playerID, itemID, quantity)
+	if err != nil {
+		return err
+	}
+	if err := s.saveSharedLocked(sharedID); err != nil {
+		if s.inv != nil {
+			for _, stack := range planned {
+				_ = s.inv.Consume(playerID, stack.ItemID, stack.Quantity)
+			}
+		}
+		restoreToStock(stock, planned)
+		return err
+	}
+	return nil
 }
 
 // WithdrawMany 把多组物品从仓库一次性取回背包。
@@ -256,6 +343,9 @@ func (s *Service) WithdrawMany(playerID string, entries []TransferEntry) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if err := s.ensurePlayerLoadedLocked(playerID); err != nil {
+		return err
+	}
 	stock := s.ensureStockLocked(playerID)
 	plans, err := planBatchMovement(stockToCountMap(stock), entries)
 	if err != nil {
@@ -269,35 +359,52 @@ func (s *Service) WithdrawMany(playerID string, entries []TransferEntry) error {
 			return err
 		}
 	}
+	if err := s.savePlayerLocked(playerID); err != nil {
+		if s.inv != nil {
+			for _, stack := range stacks {
+				_ = s.inv.Consume(playerID, stack.ItemID, stack.Quantity)
+			}
+		}
+		restoreToStock(stock, stacks)
+		return err
+	}
 	return nil
 }
 
 // Count 返回仓库中指定物品的数量。
 func (s *Service) Count(playerID, itemID string) int {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	_ = s.ensurePlayerLoadedLocked(playerID)
 	stock := s.stocks[playerID]
 	return stock[stockKey(itemID, false)] + stock[stockKey(itemID, true)]
 }
 
 // Snapshot 返回仓库当前快照。
 func (s *Service) Snapshot(playerID string) []inventory.ItemStack {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	_ = s.ensurePlayerLoadedLocked(playerID)
 	return snapshotFromStock(s.stocks[playerID])
 }
 
 // SharedSnapshot 返回共享仓库当前快照。
 func (s *Service) SharedSnapshot(sharedID string) []inventory.ItemStack {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	_ = s.ensureSharedLoadedLocked(sharedID)
 	return snapshotFromStock(s.sharedStocks[sharedID])
 }
 
 // SharedCount 返回共享仓库中指定物品的数量。
 func (s *Service) SharedCount(sharedID, itemID string) int {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	_ = s.ensureSharedLoadedLocked(sharedID)
 	stock := s.sharedStocks[sharedID]
 	return stock[stockKey(itemID, false)] + stock[stockKey(itemID, true)]
 }
@@ -305,9 +412,10 @@ func (s *Service) SharedCount(sharedID, itemID string) int {
 // SnapshotPage 返回仓库当前快照的一个分页窗口。
 // 它复用稳定排序后的快照结果，保证分页输出在测试、调试和管理界面里都可预测。
 func (s *Service) SnapshotPage(playerID string, offset, limit int) SnapshotPage {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 
+	_ = s.ensurePlayerLoadedLocked(playerID)
 	items := snapshotFromStock(s.stocks[playerID])
 	total := len(items)
 	if offset < 0 {
@@ -370,44 +478,109 @@ func (s *Service) canAccessSharedLocked(sharedID, playerID string, deposit bool)
 	return access.Withdraw
 }
 
-func (s *Service) depositIntoStockLocked(stock map[string]int, capacity int, playerID, itemID string, quantity int) error {
+func (s *Service) depositIntoStockLocked(stock map[string]int, capacity int, playerID, itemID string, quantity int) ([]inventory.ItemStack, error) {
 	movedStacks := []inventory.ItemStack{{ItemID: itemID, Quantity: quantity}}
 	if s.inv != nil {
 		before := s.inv.Snapshot(playerID)
 		movedStacks = planStackMovement(snapshotToCountMap(before), itemID, quantity)
 		if len(movedStacks) == 0 {
-			return ErrInsufficientItems
+			return nil, ErrInsufficientItems
 		}
 		if err := ensureWarehouseCapacity(stock, movedStacks, capacity); err != nil {
-			return err
+			return nil, err
 		}
 		if err := s.inv.Consume(playerID, itemID, quantity); err != nil {
-			return err
+			return nil, err
 		}
 	} else {
 		if err := ensureWarehouseCapacity(stock, movedStacks, capacity); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	for _, stack := range movedStacks {
 		addToStock(stock, stack.ItemID, stack.Quantity, stack.Bound)
 	}
-	return nil
+	return movedStacks, nil
 }
 
-func (s *Service) withdrawFromStockLocked(stock map[string]int, playerID, itemID string, quantity int) error {
+func (s *Service) withdrawFromStockLocked(stock map[string]int, playerID, itemID string, quantity int) ([]inventory.ItemStack, error) {
 	planned := planStackMovement(stockToCountMap(stock), itemID, quantity)
 	if stackQuantity(planned) < quantity {
-		return ErrInsufficientItems
+		return nil, ErrInsufficientItems
 	}
 	removeFromStock(stock, planned)
 	if s.inv != nil {
 		if err := s.inv.ApplyStacks(playerID, planned); err != nil {
 			restoreToStock(stock, planned)
-			return err
+			return nil, err
 		}
 	}
+	return planned, nil
+}
+
+// ensurePlayerLoadedLocked 确保个人仓库已经从仓储加载过。
+// 只有显式注入仓储时才读取；读取失败直接返回，避免把加载失败当成“空仓库”。
+func (s *Service) ensurePlayerLoadedLocked(playerID string) error {
+	if s.loadedPlayers[playerID] {
+		return nil
+	}
+	if s.repo == nil {
+		s.loadedPlayers[playerID] = true
+		return nil
+	}
+	items, err := s.repo.Snapshot(playerID)
+	if err != nil {
+		return err
+	}
+	stock := s.ensureStockLocked(playerID)
+	for _, stack := range items {
+		if stack.ItemID == "" || stack.Quantity <= 0 {
+			continue
+		}
+		addToStock(stock, stack.ItemID, stack.Quantity, stack.Bound)
+	}
+	s.loadedPlayers[playerID] = true
 	return nil
+}
+
+// ensureSharedLoadedLocked 确保共享仓库已经从仓储加载过。
+func (s *Service) ensureSharedLoadedLocked(sharedID string) error {
+	if s.loadedShared[sharedID] {
+		return nil
+	}
+	if s.repo == nil {
+		s.loadedShared[sharedID] = true
+		return nil
+	}
+	items, err := s.repo.SharedSnapshot(sharedID)
+	if err != nil {
+		return err
+	}
+	stock := s.ensureSharedStockLocked(sharedID)
+	for _, stack := range items {
+		if stack.ItemID == "" || stack.Quantity <= 0 {
+			continue
+		}
+		addToStock(stock, stack.ItemID, stack.Quantity, stack.Bound)
+	}
+	s.loadedShared[sharedID] = true
+	return nil
+}
+
+// savePlayerLocked 把玩家当前仓库写回仓储。
+func (s *Service) savePlayerLocked(playerID string) error {
+	if s.repo == nil {
+		return nil
+	}
+	return s.repo.SaveSnapshot(playerID, snapshotFromStock(s.stocks[playerID]))
+}
+
+// saveSharedLocked 把共享仓库当前内容写回仓储。
+func (s *Service) saveSharedLocked(sharedID string) error {
+	if s.repo == nil {
+		return nil
+	}
+	return s.repo.SaveSharedSnapshot(sharedID, snapshotFromStock(s.sharedStocks[sharedID]))
 }
 
 func (s *Service) planDepositLocked(playerID string, stock map[string]int, entries []TransferEntry) ([]plannedTransfer, error) {

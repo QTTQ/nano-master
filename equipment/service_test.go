@@ -1,6 +1,7 @@
 package equipment_test
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/QTTQ/nano-master/equipment"
@@ -139,4 +140,115 @@ func TestServiceReplaceEquipSwapsOldItemBackToInventory(t *testing.T) {
 	if !ok || slot.ItemID != "silver-sword" {
 		t.Fatalf("expected weapon slot to hold silver sword after replace, got %+v ok=%v", slot, ok)
 	}
+}
+
+// TestServiceLoadsAndPersistsEquipmentThroughRepository 验证装备栏可以显式注入仓储：
+// 首次读取会从仓储加载，卸下装备后会把新状态写回仓储。
+func TestServiceLoadsAndPersistsEquipmentThroughRepository(t *testing.T) {
+	repo := &equipmentStubRepository{
+		snapshots: map[string][]equipment.Entry{
+			"hero-repo": {{Slot: "weapon", ItemID: "iron-sword"}},
+		},
+	}
+	inv := inventory.New()
+	svc := equipment.NewWithRepository(inv, repo)
+
+	slot, ok := svc.Slot("hero-repo", "weapon")
+	if !ok || slot.ItemID != "iron-sword" {
+		t.Fatalf("expected repository-backed weapon slot, got %+v ok=%v", slot, ok)
+	}
+
+	if _, err := svc.Unequip("hero-repo", "weapon"); err != nil {
+		t.Fatalf("unequip repository-backed item: %v", err)
+	}
+	if got := inv.Count("hero-repo", "iron-sword"); got != 1 {
+		t.Fatalf("expected unequipped item returned to inventory, got %d", got)
+	}
+	if saved := repo.saved["hero-repo"]; len(saved) != 0 {
+		t.Fatalf("expected repository to persist empty equipment after unequip, got %+v", saved)
+	}
+}
+
+// TestServiceEquipRollsBackInventoryWhenRepositorySaveFails 验证持久化失败时，
+// 已经被消耗的装备会退回背包，避免出现“物品消失但装备栏也没穿上”的中间态。
+func TestServiceEquipRollsBackInventoryWhenRepositorySaveFails(t *testing.T) {
+	repo := &equipmentStubRepository{saveErr: errors.New("equipment save failed")}
+	inv := inventory.New()
+	if err := inv.Grant("hero-save-fail", "iron-sword", 1); err != nil {
+		t.Fatalf("grant sword: %v", err)
+	}
+	svc := equipment.NewWithRepository(inv, repo)
+
+	if err := svc.Equip("hero-save-fail", "weapon", "iron-sword"); err == nil {
+		t.Fatal("expected equip to surface repository save error")
+	}
+	if got := inv.Count("hero-save-fail", "iron-sword"); got != 1 {
+		t.Fatalf("expected sword to be rolled back into inventory, got %d", got)
+	}
+	if _, ok := svc.Slot("hero-save-fail", "weapon"); ok {
+		t.Fatal("expected weapon slot to stay empty after failed save")
+	}
+}
+
+// TestServiceUnequipKeepsSlotWhenRepositorySaveFails 验证卸下装备保存失败时，
+// 槽位状态会恢复，背包不会额外获得一次物品。
+func TestServiceUnequipKeepsSlotWhenRepositorySaveFails(t *testing.T) {
+	repo := &equipmentStubRepository{}
+	inv := inventory.New()
+	if err := inv.Grant("hero-unequip-fail", "iron-sword", 1); err != nil {
+		t.Fatalf("grant sword: %v", err)
+	}
+	svc := equipment.NewWithRepository(inv, repo)
+	if err := svc.Equip("hero-unequip-fail", "weapon", "iron-sword"); err != nil {
+		t.Fatalf("equip sword: %v", err)
+	}
+
+	repo.saveErr = errors.New("equipment save failed")
+	if _, err := svc.Unequip("hero-unequip-fail", "weapon"); err == nil {
+		t.Fatal("expected unequip to surface repository save error")
+	}
+	if got := inv.Count("hero-unequip-fail", "iron-sword"); got != 0 {
+		t.Fatalf("expected inventory to stay empty after rolled-back unequip, got %d", got)
+	}
+	if _, ok := svc.Slot("hero-unequip-fail", "weapon"); !ok {
+		t.Fatal("expected weapon slot to be restored after failed save")
+	}
+}
+
+// equipmentStubRepository 是装备栏测试用的内存仓储，支持注入保存失败。
+type equipmentStubRepository struct {
+	snapshots map[string][]equipment.Entry
+	saved     map[string][]equipment.Entry
+	saveErr   error
+}
+
+// Snapshot 返回指定玩家的装备栏快照。
+func (r *equipmentStubRepository) Snapshot(playerID string) ([]equipment.Entry, error) {
+	return cloneEquipmentEntries(r.snapshots[playerID]), nil
+}
+
+// SaveSnapshot 保存指定玩家的装备栏快照。
+func (r *equipmentStubRepository) SaveSnapshot(playerID string, entries []equipment.Entry) error {
+	if r.saveErr != nil {
+		return r.saveErr
+	}
+	if r.saved == nil {
+		r.saved = map[string][]equipment.Entry{}
+	}
+	snapshot := cloneEquipmentEntries(entries)
+	r.saved[playerID] = snapshot
+	if r.snapshots == nil {
+		r.snapshots = map[string][]equipment.Entry{}
+	}
+	r.snapshots[playerID] = snapshot
+	return nil
+}
+
+func cloneEquipmentEntries(source []equipment.Entry) []equipment.Entry {
+	if len(source) == 0 {
+		return nil
+	}
+	out := make([]equipment.Entry, len(source))
+	copy(out, source)
+	return out
 }

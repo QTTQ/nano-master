@@ -27,6 +27,14 @@ type Entry struct {
 	TemplateID string `json:"templateId,omitempty"`
 }
 
+// Repository 定义装备栏服务的仓储替换点。
+// 默认内存实现不加载也不保存；需要持久化时由业务显式注入。
+// 只保存槽位与物品实例的对应关系，模板与物品属性修正属于策划配置，不进入玩家存档。
+type Repository interface {
+	Snapshot(playerID string) ([]Entry, error)
+	SaveSnapshot(playerID string, entries []Entry) error
+}
+
 // Service 提供玩家装备栏的通用内存实现。
 // 它复用背包服务做物品进出，自己只维护“哪个槽位穿了什么”。
 type Service struct {
@@ -35,17 +43,27 @@ type Service struct {
 	itemStats     map[string]map[string]int
 	templates     map[string]Template
 	itemTemplates map[string]string
+	loaded        map[string]bool
 	inv           *inventory.Service
+	repo          Repository
 }
 
 // New 创建装备栏服务。
 func New(inv *inventory.Service) *Service {
+	return NewWithRepository(inv, nil)
+}
+
+// NewWithRepository 创建带仓储挂点的装备栏服务。
+// 仓储只影响玩家装备栏的加载与保存，槽位规则和背包搬运仍由本服务统一裁定。
+func NewWithRepository(inv *inventory.Service, repo Repository) *Service {
 	return &Service{
 		slots:         map[string]map[string]string{},
 		itemStats:     map[string]map[string]int{},
 		templates:     map[string]Template{},
 		itemTemplates: map[string]string{},
+		loaded:        map[string]bool{},
 		inv:           inv,
+		repo:          repo,
 	}
 }
 
@@ -98,7 +116,21 @@ func (s *Service) Equip(playerID, slot, itemID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	return s.equipLocked(playerID, slot, itemID)
+	if err := s.ensureLoadedLocked(playerID); err != nil {
+		return err
+	}
+	if err := s.equipLocked(playerID, slot, itemID); err != nil {
+		return err
+	}
+	if err := s.saveLocked(playerID); err != nil {
+		// 持久化失败时回滚槽位和背包，避免装备被扣掉却没有真正穿上。
+		delete(s.ensureSlotsLocked(playerID), slot)
+		if s.inv != nil {
+			_ = s.inv.Grant(playerID, itemID, 1)
+		}
+		return err
+	}
+	return nil
 }
 
 // EquipByItem 根据物品绑定的模板自动推导槽位并完成穿戴。
@@ -111,11 +143,21 @@ func (s *Service) EquipByItem(playerID, itemID string) (Entry, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if err := s.ensureLoadedLocked(playerID); err != nil {
+		return Entry{}, err
+	}
 	template, ok := s.itemTemplateLocked(itemID)
 	if !ok || template.Slot == "" {
 		return Entry{}, ErrTemplateNotFound
 	}
 	if err := s.equipLocked(playerID, template.Slot, itemID); err != nil {
+		return Entry{}, err
+	}
+	if err := s.saveLocked(playerID); err != nil {
+		delete(s.ensureSlotsLocked(playerID), template.Slot)
+		if s.inv != nil {
+			_ = s.inv.Grant(playerID, itemID, 1)
+		}
 		return Entry{}, err
 	}
 	return Entry{Slot: template.Slot, ItemID: itemID, TemplateID: s.itemTemplates[itemID]}, nil
@@ -131,6 +173,9 @@ func (s *Service) Replace(playerID, slot, itemID string) (Entry, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if err := s.ensureLoadedLocked(playerID); err != nil {
+		return Entry{}, err
+	}
 	playerSlots := s.ensureSlotsLocked(playerID)
 	oldItemID := playerSlots[slot]
 	if oldItemID == "" {
@@ -154,6 +199,15 @@ func (s *Service) Replace(playerID, slot, itemID string) (Entry, error) {
 		playerSlots[slot] = oldItemID
 		return Entry{}, err
 	}
+	if err := s.saveLocked(playerID); err != nil {
+		// 保存失败时把槽位恢复到旧装备，并反向搬运背包物品，保持装备与背包总资产一致。
+		playerSlots[slot] = oldItemID
+		if s.inv != nil {
+			_ = s.inv.Grant(playerID, itemID, 1)
+			_ = s.inv.Consume(playerID, oldItemID, 1)
+		}
+		return Entry{}, err
+	}
 	return Entry{Slot: slot, ItemID: oldItemID, TemplateID: s.itemTemplates[oldItemID]}, nil
 }
 
@@ -166,6 +220,9 @@ func (s *Service) Unequip(playerID, slot string) (Entry, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if err := s.ensureLoadedLocked(playerID); err != nil {
+		return Entry{}, err
+	}
 	playerSlots := s.ensureSlotsLocked(playerID)
 	itemID := playerSlots[slot]
 	if itemID == "" {
@@ -178,14 +235,23 @@ func (s *Service) Unequip(playerID, slot string) (Entry, error) {
 			return Entry{}, err
 		}
 	}
+	if err := s.saveLocked(playerID); err != nil {
+		// 保存失败时收回已退回背包的装备并恢复槽位，避免同一件装备同时出现在两处。
+		if s.inv != nil {
+			_ = s.inv.Consume(playerID, itemID, 1)
+		}
+		playerSlots[slot] = itemID
+		return Entry{}, err
+	}
 	return Entry{Slot: slot, ItemID: itemID}, nil
 }
 
 // Slot 返回指定槽位的装备状态。
 func (s *Service) Slot(playerID, slot string) (Entry, bool) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 
+	_ = s.ensureLoadedLocked(playerID)
 	itemID := s.slots[playerID][slot]
 	if itemID == "" {
 		return Entry{}, false
@@ -195,9 +261,38 @@ func (s *Service) Slot(playerID, slot string) (Entry, bool) {
 
 // Snapshot 返回玩家装备栏快照。
 func (s *Service) Snapshot(playerID string) []Entry {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 
+	_ = s.ensureLoadedLocked(playerID)
+	return s.snapshotLocked(playerID)
+}
+
+// ModifierTotal 返回玩家当前已穿戴装备对指定属性提供的总修正值。
+func (s *Service) ModifierTotal(playerID, statID string) int {
+	if playerID == "" || statID == "" {
+		return 0
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	_ = s.ensureLoadedLocked(playerID)
+	total := 0
+	for _, itemID := range s.slots[playerID] {
+		if itemID == "" {
+			continue
+		}
+		total += s.itemStats[itemID][statID]
+		if templateID := s.itemTemplates[itemID]; templateID != "" {
+			total += s.templates[templateID].Modifiers[statID]
+		}
+	}
+	return total
+}
+
+// snapshotLocked 按槽位排序生成当前装备栏快照。
+func (s *Service) snapshotLocked(playerID string) []Entry {
 	playerSlots := s.slots[playerID]
 	entries := make([]Entry, 0, len(playerSlots))
 	for slot, itemID := range playerSlots {
@@ -216,26 +311,37 @@ func (s *Service) Snapshot(playerID string) []Entry {
 	return entries
 }
 
-// ModifierTotal 返回玩家当前已穿戴装备对指定属性提供的总修正值。
-func (s *Service) ModifierTotal(playerID, statID string) int {
-	if playerID == "" || statID == "" {
-		return 0
+// ensureLoadedLocked 确保玩家装备栏已经从仓储加载过。
+// 只有显式注入仓储时才读取；读取失败直接返回，避免把加载失败当成“空装备栏”。
+func (s *Service) ensureLoadedLocked(playerID string) error {
+	if s.loaded[playerID] {
+		return nil
 	}
-
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	total := 0
-	for _, itemID := range s.slots[playerID] {
-		if itemID == "" {
+	if s.repo == nil {
+		s.loaded[playerID] = true
+		return nil
+	}
+	entries, err := s.repo.Snapshot(playerID)
+	if err != nil {
+		return err
+	}
+	playerSlots := s.ensureSlotsLocked(playerID)
+	for _, entry := range entries {
+		if entry.Slot == "" || entry.ItemID == "" {
 			continue
 		}
-		total += s.itemStats[itemID][statID]
-		if templateID := s.itemTemplates[itemID]; templateID != "" {
-			total += s.templates[templateID].Modifiers[statID]
-		}
+		playerSlots[entry.Slot] = entry.ItemID
 	}
-	return total
+	s.loaded[playerID] = true
+	return nil
+}
+
+// saveLocked 把玩家当前装备栏写回仓储。
+func (s *Service) saveLocked(playerID string) error {
+	if s.repo == nil {
+		return nil
+	}
+	return s.repo.SaveSnapshot(playerID, s.snapshotLocked(playerID))
 }
 
 func (s *Service) itemTemplateLocked(itemID string) (Template, bool) {
