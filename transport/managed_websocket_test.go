@@ -168,15 +168,30 @@ func TestManagedWebSocketConnectionSharesAccountRateLimitAcrossConnections(t *te
 	}
 }
 
+// TestManagedWebSocketConnectionRecordsOutboundBackpressureAndWriteTimeout 验证写真正阻塞
+// 并超过写预算时，连接会被关闭并记入写超时指标。
+//
+// 前提说明：
+//   - 写超时只有在消息真的写不进套接字时才会触发，而单条消息能否塞进内核缓冲取决于
+//     平台与套接字配置，因此这里持续发送直到指标出现，而不是假设固定条数必然阻塞。
+//   - 写预算必须取可测量的值。纳秒级预算在时钟粒度较粗的平台上观测不到，
+//     超时永远不会触发，测试会假失败。
+//   - 慢客户端窗口要取足够长，否则先触发的是队列满的关闭路径，测到的是丢包而不是写超时。
 func TestManagedWebSocketConnectionRecordsOutboundBackpressureAndWriteTimeout(t *testing.T) {
 	metrics := NewMetricsCollector()
+	const maxSends = 64
 	server := httptest.NewServer(NewManagedWebSocketHandler(WebSocketConfig{
 		OutboundQueueSize: 1,
-		WriteTimeout:      time.Nanosecond,
+		WriteTimeout:      300 * time.Millisecond,
+		SlowClientTimeout: 5 * time.Second,
 		Metrics:           metrics,
 	}, func(ctx context.Context, conn *ManagedWebSocketConn) {
-		payload := bytes.Repeat([]byte("x"), 8*1024*1024)
-		_ = conn.Send(ctx, websocket.MessageText, payload)
+		payload := bytes.Repeat([]byte("x"), 4*1024*1024)
+		for i := 0; i < maxSends; i++ {
+			if err := conn.Send(ctx, websocket.MessageText, payload); err != nil {
+				return
+			}
+		}
 		<-ctx.Done()
 	}))
 	defer server.Close()
@@ -186,30 +201,40 @@ func TestManagedWebSocketConnectionRecordsOutboundBackpressureAndWriteTimeout(t 
 		t.Fatal(err)
 	}
 	defer conn.CloseNow()
+	// 客户端故意不读取，让服务端写阻塞。
 
-	deadline := time.Now().Add(time.Second)
+	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		snapshot := metrics.Snapshot()
 		if snapshot.Counters["transport_write_timeout_total"] > 0 {
 			return
 		}
-		time.Sleep(time.Millisecond)
+		time.Sleep(5 * time.Millisecond)
 	}
 	t.Fatalf("metrics = %+v", metrics.Snapshot())
 }
 
+// TestManagedWebSocketConnectionDropsWhenOutboundQueueStaysFull 验证出站队列持续满时，
+// 连接会被判定为慢客户端并丢弃消息。
+//
+// 前提说明：写协程排空队列的速度取决于内核缓冲大小，固定条数的消息很可能被迅速排空，
+// 队列根本不会持续满。这里持续发送直到出现丢弃，验证的是"队列持续满时最终必然丢弃并关闭"
+// 这个不变量，而不是"固定条数必然填满队列"。
 func TestManagedWebSocketConnectionDropsWhenOutboundQueueStaysFull(t *testing.T) {
 	metrics := NewMetricsCollector()
+	const maxSends = 256
 	server := httptest.NewServer(NewManagedWebSocketHandler(WebSocketConfig{
 		OutboundQueueSize: 1,
 		WriteTimeout:      5 * time.Second,
 		SlowClientTimeout: 10 * time.Millisecond,
 		Metrics:           metrics,
 	}, func(ctx context.Context, conn *ManagedWebSocketConn) {
-		payload := bytes.Repeat([]byte("x"), 8*1024*1024)
-		_ = conn.Send(ctx, websocket.MessageText, payload)
-		_ = conn.Send(ctx, websocket.MessageText, payload)
-		_ = conn.Send(ctx, websocket.MessageText, payload)
+		payload := bytes.Repeat([]byte("x"), 2*1024*1024)
+		for i := 0; i < maxSends; i++ {
+			if err := conn.Send(ctx, websocket.MessageText, payload); err != nil {
+				return
+			}
+		}
 		<-ctx.Done()
 	}))
 	defer server.Close()
@@ -219,13 +244,14 @@ func TestManagedWebSocketConnectionDropsWhenOutboundQueueStaysFull(t *testing.T)
 		t.Fatal(err)
 	}
 	defer conn.CloseNow()
+	// 客户端故意不读取，让出站队列持续满。
 
-	deadline := time.Now().Add(time.Second)
+	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		if metrics.Snapshot().Counters["transport_outbound_dropped_total"] > 0 {
 			return
 		}
-		time.Sleep(time.Millisecond)
+		time.Sleep(5 * time.Millisecond)
 	}
 	t.Fatalf("metrics = %+v", metrics.Snapshot())
 }
