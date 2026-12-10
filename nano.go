@@ -10,7 +10,7 @@ import (
 )
 
 // Version 表示当前框架版本。
-const Version = "0.7.0"
+const Version = "0.8.0"
 
 // Actor 类别常量直接复用 world 定义，方便最小接入代码避免重复导入。
 const (

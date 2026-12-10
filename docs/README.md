@@ -13,6 +13,7 @@
 | 接入 Cocos Creator 或普通 Web 前端 | [TypeScript SDK](../sdk/cocos/README.md) |
 | 配置连接限流、慢连接和监控 | [网络传输治理](./transport.md) |
 | 开发自己的地图、怪物、技能、AI、掉落和副本 | [使用 Nano 开发游戏](./game_development.md) |
+| 做回合制战斗（评级决定伤害、待定可重试） | [回合制战斗接入](./turn_based.md) |
 | 查某个 Go 包或公开入口 | [API 使用索引](./api_reference.md) |
 | 加背包、邮件、经济、匹配或持久化 | [可选服务与 Runtime](./optional_services.md) |
 | 加排行榜、反作弊检测、集群部署 | [集群、安全与排行榜](./roadmap_and_gaps.md) |

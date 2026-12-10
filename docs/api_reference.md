@@ -78,6 +78,15 @@ import "github.com/QTTQ/nano-master/world"
 
 命令队列满会返回 `world.ErrCommandQueueFull`。网络读取协程不应阻塞等待场景队列。
 
+### 扩展点（可选，不设置时行为不变）
+
+| API | 用途 |
+| --- | --- |
+| `Scene.SetCommandObserver(observer)` | 订阅"某 Actor 的行动命令已被消费"，供回合制等外部状态机感知行动；`nil` 时不通知 |
+| `Scene.Emit(event)` | 外部包发布自定义事件，走统一版本流，自动获得断线增量回放与快照纠偏 |
+
+`CommandObserver.OnCommandConsumed` 在**释放场景锁之后**回调，观察者不会阻塞权威结算；`applied` 区分"行动成功"与"被拒绝"（目标不存在、冷却中、资源不足）。完整用法见 [回合制战斗接入](./turn_based.md)。
+
 ### 内容驱动组件
 
 | API | 用途 |
@@ -137,6 +146,51 @@ import "github.com/QTTQ/nano-master/godot"
 
 - Godot 4：[`sdk/godot/NanoClient.gd`](../sdk/godot/NanoClient.gd)
 - Cocos Creator 3.x / 普通 Web：[`sdk/cocos/NanoClient.ts`](../sdk/cocos/NanoClient.ts)。它只依赖标准 `WebSocket`，不依赖 Cocos 场景 API。
+
+## 回合制战斗
+
+导入：
+
+```go
+import "github.com/QTTQ/nano-master/world/turn"
+```
+
+`world/turn` 以 `world.Driver` + `world.CommandObserver` 挂接在既有场景上，不修改场景循环，也不要求场景进入"回合模式"。
+
+| API | 用途 |
+| --- | --- |
+| `turn.NewBattle(scene, config)` | 创建回合战斗；`config` 含参战方、回合上限、评级来源、敌方决策 |
+| `Battle.Start()` | 开始战斗并进入第一个行动者的回合 |
+| `Battle.SubmitRating(effectID)` | 提交当前行动者的评级（必须在行动之前） |
+| `Battle.SubmitAction(command)` | 提交行动；未提交评级时返回 `ErrNoRatingSubmitted` |
+| `Battle.SubmitEnemyAction(command)` | 手动模式下提交敌方行动 |
+| `Battle.Abort()` | 中止战斗（玩家退出、场景销毁） |
+| `Battle.Phase()/Round()/CurrentActorID()/Outcome()/Ended()` | 读取状态机快照 |
+| `turn.ClientTrustedRating{}` | 直接采信客户端上报的评级（低风险场景默认） |
+| `turn.RatingFunc(fn)` | 自定义评级来源（服务端复核、抽样审计） |
+| `turn.EnemyPlanFunc(fn)` | 敌方回合决策；返回 `nil` 表示放弃行动 |
+
+| 事件 | 触发时机 |
+| --- | --- |
+| `turn.TurnStartedEvent` | 进入某个行动者的回合 |
+| `turn.TurnEndedEvent` | 该行动者的行动已结算 |
+| `turn.BattleEndedEvent` | 战斗结束（胜利 / 失败 / 平局 / 中止） |
+
+`RatingPending` 时行动命令不入队、战斗保持等待，不计失败也不耗回合。框架不内置伤害公式，`world.DamageCalculator` 由业务实现；完整说明与算例见 [回合制战斗接入](./turn_based.md)。
+
+### 回合制协议
+
+回合制消息与实时命令共用同一套 `godot.Envelope`，客户端不需要为回合制单独实现连接与重连。
+
+| 消息 | 方向 | 载荷 | 适配入口 |
+| --- | --- | --- | --- |
+| `turn_rating` | 客户端 → 服务端 | `godot.TurnRatingCommand` | `godot.ApplyTurnRating(battle, command)` |
+| `turn_action` | 客户端 → 服务端 | `godot.TurnActionCommand` | `godot.ApplyTurnAction(battle, command)` |
+| `turn_state` | 服务端 → 客户端 | `godot.TurnState` | `godot.BuildTurnState(scene, battle, lastDamage)` |
+
+适配错误：`ErrTurnBattleRequired`、`ErrTurnPlayerMismatch`（越权提交）、`ErrTurnTargetNotInBattle`（目标不在战斗中）。
+
+客户端 SDK 方法见 [Cocos SDK](../sdk/cocos/README.md) 与 [Godot SDK](../sdk/godot/README.md)。
 
 ## 网络承载
 
