@@ -57,8 +57,11 @@ type Scene struct {
 	started             bool
 	closed              bool
 	playerCombatEnabled bool
-	eventWindowSize     int
-	eventWindow         []SceneEvent
+	// commandObserver 是可选的命令消费观察者。
+	// 回合制等外部扩展通过它感知"某 Actor 的行动已结算"，不设置时行为与原有逻辑完全一致。
+	commandObserver CommandObserver
+	eventWindowSize int
+	eventWindow     []SceneEvent
 
 	commands chan actorCommand
 	// commandsMu 把命令入队、批量消费和按 Actor 清理串成同一条临界区，
@@ -1304,8 +1307,13 @@ func (s *Scene) processCommands() {
 		case cmd := <-s.commands:
 			s.mu.Lock()
 			actor := s.actors[cmd.actorID]
+			// applied 记录这条命令是否真正产生了权威效果。
+			// 观察者需要区分"行动成功"和"行动被拒绝"，否则回合制会一直等待一个不会到来的行动。
+			applied := false
+			kind := CommandKind("")
 			switch {
 			case actor != nil && cmd.move != nil:
+				kind = CommandKindMove
 				if actor.Alive() && s.canApplyMoveLocked(cmd.actorID, actor, *cmd.move) {
 					actor.Move(cmd.move.DX, cmd.move.DY)
 					x, y := actor.Position()
@@ -1315,16 +1323,22 @@ func (s *Scene) processCommands() {
 						X:       x,
 						Y:       y,
 					})
+					applied = true
 				}
 			case actor != nil && cmd.attack != nil:
-				s.applyAttackLocked(cmd.actorID, actor, *cmd.attack)
+				kind = CommandKindAttack
+				applied = s.applyAttackLocked(cmd.actorID, actor, *cmd.attack)
 			case actor != nil && cmd.skill != nil:
-				s.applySkillLocked(cmd.actorID, actor, *cmd.skill)
+				kind = CommandKindSkill
+				applied = s.applySkillLocked(cmd.actorID, actor, *cmd.skill)
 			case actor != nil && cmd.heal != nil:
-				s.applyHealLocked(cmd.actorID, actor, *cmd.heal)
+				kind = CommandKindHeal
+				applied = s.applyHealLocked(cmd.actorID, actor, *cmd.heal)
 			case actor != nil && cmd.shield != nil:
-				s.applyShieldLocked(cmd.actorID, actor, *cmd.shield)
+				kind = CommandKindShield
+				applied = s.applyShieldLocked(cmd.actorID, actor, *cmd.shield)
 			case actor != nil && cmd.revive != nil:
+				kind = CommandKindRevive
 				if !actor.Alive() {
 					actor.Revive()
 					x, y := actor.Position()
@@ -1335,11 +1349,18 @@ func (s *Scene) processCommands() {
 						Y:       y,
 						Health:  actor.Health(),
 					})
+					applied = true
 				}
 			}
+			observer := s.commandObserverLocked()
 			s.mu.Unlock()
 			if cmd.sequence > s.acknowledgedSequences[cmd.actorID] {
 				s.acknowledgedSequences[cmd.actorID] = cmd.sequence
+			}
+			// 通知在释放场景锁之后进行，避免观察者回调反过来阻塞权威结算。
+			// 观察者未设置时这里直接跳过，场景行为与扩展点引入前完全一致。
+			if observer != nil && kind != "" {
+				observer.OnCommandConsumed(cmd.actorID, kind, cmd.sequence, applied)
 			}
 		default:
 			return
@@ -1688,10 +1709,12 @@ func (s *Scene) applyAttackLocked(actorID string, actor *SceneActor, attack Atta
 	return true
 }
 
-func (s *Scene) applyHealLocked(actorID string, actor *SceneActor, heal HealCommand) {
+// applyHealLocked 执行一次治疗结算，并返回是否真正产生了权威效果。
+// 目标不存在、已死亡或治疗量非正时返回 false，供命令观察者区分"行动被拒绝"。
+func (s *Scene) applyHealLocked(actorID string, actor *SceneActor, heal HealCommand) bool {
 	target := s.actors[heal.TargetID]
 	if target == nil || !target.Alive() || heal.Amount <= 0 {
-		return
+		return false
 	}
 	remaining := target.ApplyHealing(heal.Amount)
 	casterKind := ActorKind("")
@@ -1708,12 +1731,15 @@ func (s *Scene) applyHealLocked(actorID string, actor *SceneActor, heal HealComm
 		RemainingHealth: remaining,
 		Formula:         heal.Formula,
 	})
+	return true
 }
 
-func (s *Scene) applyShieldLocked(actorID string, actor *SceneActor, shield ShieldCommand) {
+// applyShieldLocked 执行一次护盾结算，并返回是否真正产生了权威效果。
+// 目标不存在、已死亡或护盾量非正时返回 false，供命令观察者区分"行动被拒绝"。
+func (s *Scene) applyShieldLocked(actorID string, actor *SceneActor, shield ShieldCommand) bool {
 	target := s.actors[shield.TargetID]
 	if target == nil || !target.Alive() || shield.Amount <= 0 {
-		return
+		return false
 	}
 	layer := shield.Layer
 	if layer == "" {
@@ -1744,6 +1770,7 @@ func (s *Scene) applyShieldLocked(actorID string, actor *SceneActor, shield Shie
 		RemainingBarrier: remainingBarrier,
 		RemainingShield:  remainingShield,
 	})
+	return true
 }
 
 func (s *Scene) addThreatLocked(ownerID, targetID string, amount int) {

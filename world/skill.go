@@ -79,35 +79,38 @@ func (s *Scene) RestoreActorResource(actorID string, amount int) int {
 	return state.resource
 }
 
-func (s *Scene) applySkillLocked(actorID string, actor *SceneActor, command SkillCommand) {
+// applySkillLocked 执行一次技能结算，并返回是否真正产生了权威效果。
+// 技能未拥有、目标非法、超出射程、冷却中或资源不足时返回 false，
+// 供命令观察者区分"行动被拒绝"。
+func (s *Scene) applySkillLocked(actorID string, actor *SceneActor, command SkillCommand) bool {
 	state := s.actorSkills[actorID]
 	target := s.actors[command.TargetID]
 	if state == nil || actor == nil || target == nil || !actor.Alive() || !target.Alive() {
-		return
+		return false
 	}
 	skill, owned := state.skills[command.Skill.ID]
 	if !owned || !sameSkillRule(skill, command.Skill) {
-		return
+		return false
 	}
 	if !skillTargetAllowed(actorID, command.TargetID, actor.Kind(), target.Kind(), skill.EffectiveTarget()) {
-		return
+		return false
 	}
 	ax, ay := actor.Position()
 	tx, ty := target.Position()
 	dx, dy := ax-tx, ay-ty
 	rangeLimit := skill.EffectiveRange()
 	if dx*dx+dy*dy > rangeLimit*rangeLimit {
-		return
+		return false
 	}
 	currentTick := s.ticks.Load()
 	if currentTick < state.cooldownUntil[skill.ID] || state.resource < skill.ResourceCost {
-		return
+		return false
 	}
 	state.resource -= skill.ResourceCost
 	if cooldownTicks := skillCooldownTicks(skill, s.interval); cooldownTicks > 0 {
 		state.cooldownUntil[skill.ID] = currentTick + cooldownTicks
 	}
-	s.applyAttackLocked(actorID, actor, AttackCommand{
+	return s.applyAttackLocked(actorID, actor, AttackCommand{
 		TargetID: command.TargetID,
 		Kind:     CombatActionSkill,
 		SkillID:  skill.ID,
