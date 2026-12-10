@@ -3,6 +3,7 @@ package jsonrepo
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -18,8 +19,12 @@ import (
 	rt "github.com/QTTQ/nano-master/runtime"
 	"github.com/QTTQ/nano-master/skills"
 	"github.com/QTTQ/nano-master/stats"
+	"github.com/QTTQ/nano-master/storage/idgen"
 	"github.com/QTTQ/nano-master/trade"
 )
+
+// compensationIDAttempts 是生成补偿任务 ID 时的最大重试次数。
+const compensationIDAttempts = 8
 
 // InventoryRepository 提供基于 JSON 文件的背包仓储样板。
 type InventoryRepository struct {
@@ -483,7 +488,18 @@ func (s *CompensationTaskStore) CreateCompensationTask(task rt.CompensationTask)
 	now := time.Now()
 	task = normalizeCompensationTask(task, now)
 	if task.ID == "" {
-		task.ID = fmt.Sprintf("comp-%d", now.UnixNano())
+		// 补偿任务承载玩家资产补偿，ID 碰撞会让新任务按文件名静默覆盖旧任务，
+		// 因此生成后必须确认尚未被占用；idgen 已保证进程内不重复，这里只做落盘前的兜底。
+		for attempt := 0; attempt < compensationIDAttempts; attempt++ {
+			candidate := idgen.New("comp")
+			if _, exists, err := s.loadLocked(candidate); err == nil && !exists {
+				task.ID = candidate
+				break
+			}
+		}
+		if task.ID == "" {
+			return rt.CompensationTask{}, errors.New("compensation task id generation exhausted")
+		}
 	}
 	if err := os.MkdirAll(s.root, 0o755); err != nil {
 		return rt.CompensationTask{}, err
