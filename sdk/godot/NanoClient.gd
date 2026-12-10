@@ -11,6 +11,8 @@ signal snapshot_received(snapshot: Dictionary)
 signal message_received(message_type: String, payload: Dictionary)
 signal heartbeat_received(round_trip_ms: int)
 signal protocol_error(message: String)
+## turn_state_received 在收到服务端回合状态时触发。
+signal turn_state_received(state: Dictionary)
 
 enum ConnectionState {
 	DISCONNECTED,
@@ -31,6 +33,8 @@ var sequence := 0
 var authority_position := Vector2.ZERO
 var predicted_position := Vector2.ZERO
 var pending_inputs: Array[Dictionary] = []
+## turn_state 是最近一次收到的回合状态；尚未收到时为空字典。
+var turn_state: Dictionary = {}
 
 var _reconnect_after := 0.0
 var _heartbeat_elapsed := 0.0
@@ -158,6 +162,58 @@ func send_return() -> int:
 	_send_envelope("return", {"playerId": player_id, "sequence": sequence})
 	return sequence
 
+## send_turn_rating 提交当前行动者的评级。
+##
+## effect_id 是业务自定义凭证：低风险场景可以直接传评级字符串
+## （"perfect" / "good" / "fail" / "pending"），因为评测在端侧完成；
+## 高风险场景应当传录音标识或行动令牌，由服务端复核后再解析成评级。
+##
+## 评级必须在 send_turn_action 之前提交：服务端在结算伤害时同步读取评级，
+## 没有评级就提交行动会被拒绝且不消耗回合。
+func send_turn_rating(effect_id: String) -> bool:
+	return _send_envelope("turn_rating", {"playerId": player_id, "effectId": effect_id})
+
+## send_turn_action 提交当前行动者的行动。
+##
+## 不传伤害：伤害始终由服务端裁定，客户端只能表达"打谁"和"用哪个技能"。
+## 评级为 "pending" 时服务端不会入队也不会推进回合，此时应当提示玩家重念。
+func send_turn_action(target_id: String, kind: String, skill_id := "") -> bool:
+	var payload := {"playerId": player_id, "targetId": target_id, "kind": kind}
+	if skill_id != "":
+		payload["skillId"] = skill_id
+	return _send_envelope("turn_action", payload)
+
+## is_my_turn 判断当前是否轮到本机玩家行动。
+##
+## 回合制表现层用它决定是否开放输入：敌方回合与战斗结束后都不应接受操作。
+func is_my_turn() -> bool:
+	if turn_state.is_empty() or bool(turn_state.get("ended", false)):
+		return false
+	return String(turn_state.get("currentActorId", "")) == player_id
+
+## needs_retry 判断最近一次评级是否为"待定，需要重念"。
+##
+## 待定不计失败、不耗回合，应当提示"没听清，请再念一遍"而不是播放失败表现。
+func needs_retry() -> bool:
+	if turn_state.is_empty() or bool(turn_state.get("ended", false)):
+		return false
+	return String(turn_state.get("lastRating", "")) == "pending"
+
+## turn_participant 按 actor_id 查找参战者状态；不存在时返回空字典。
+func turn_participant(actor_id: String) -> Dictionary:
+	var participants: Array = turn_state.get("participants", [])
+	for participant in participants:
+		if String(participant.get("actorId", "")) == actor_id:
+			return participant
+	return {}
+
+## last_action 返回最近一次结算的行动明细；尚未结算时返回空字典。
+##
+## 表现层靠它决定飘字落在谁头上、播放哪种评级反馈：
+## 只有伤害数字时，分不清"念错了所以 0 伤害"和"这一回合没出手"。
+func last_action() -> Dictionary:
+	return turn_state.get("lastAction", {})
+
 ## reconcile_snapshot 用服务端权威位置重建预测基线并重放未确认输入。
 func reconcile_snapshot(snapshot: Dictionary) -> Vector2:
 	var acknowledged := int(snapshot.get("acknowledgedSequence", 0))
@@ -211,6 +267,11 @@ func _read_messages() -> void:
 				_awaiting_login_snapshot = false
 				_resend_pending_inputs()
 			snapshot_received.emit(payload)
+		elif message_type == "turn_state":
+			# 回合状态是权威真相：每次收到都覆盖本地缓存并通知表现层。
+			# 回合制不依赖事件流做状态推进，因为服务端事件通道可能丢事件。
+			turn_state = payload
+			turn_state_received.emit(payload)
 		elif message_type == "heartbeat_ack":
 			var sent_at := int(payload.get("clientTime", 0))
 			if sent_at > 0:
