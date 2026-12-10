@@ -88,6 +88,12 @@ export interface NanoClientOptions {
    * 不传时服务端按默认局开战，旧用法不受影响。
    */
   loginExtras?: Record<string, unknown>;
+  /**
+   * 连接建立后是否自动发送框架的 login 命令，默认 true。
+   *
+   * 自己的账号体系不需要这条命令时设为 false，改为监听 connected 事件自行登录。
+   */
+  autoLogin?: boolean;
   reconnectDelayMs?: number;
   heartbeatIntervalMs?: number;
   heartbeatTimeoutMs?: number;
@@ -135,8 +141,34 @@ export class NanoClient {
       reconnectDelayMs: 1000,
       heartbeatIntervalMs: 5000,
       heartbeatTimeoutMs: 15000,
+      autoLogin: true,
       ...options,
     };
+  }
+
+  /** 当前玩家标识。 */
+  get playerId(): string {
+    return this.options.playerId;
+  }
+
+  /**
+   * 更新玩家标识。
+   *
+   * 身份要等自己的登录流程跑完才知道（例如账号登录后才拿到 id），
+   * 而连接必须先建立才能登录，因此标识需要能在连接之后补上。
+   */
+  setPlayerId(playerId: string): void {
+    this.options.playerId = playerId;
+  }
+
+  /**
+   * 发送一条业务自定义消息。
+   *
+   * 信封格式与内置命令一致，因此连接、心跳与重连不需要为业务消息单独实现。
+   * 未连接时返回 false，由调用方决定是排队还是提示。
+   */
+  sendMessage(type: string, payload: Record<string, unknown> = {}): boolean {
+    return this.send(type, payload);
   }
 
   /** 当前连接状态。 */
@@ -350,7 +382,9 @@ export class NanoClient {
     this.awaitingLoginSnapshot = true;
     this.setState("open");
     this.emit("connected");
-    this.send("login", { playerId: this.options.playerId, ...(this.options.loginExtras ?? {}) });
+    if (this.options.autoLogin) {
+      this.send("login", { playerId: this.options.playerId, ...(this.options.loginExtras ?? {}) });
+    }
     this.startHeartbeat();
   }
 
