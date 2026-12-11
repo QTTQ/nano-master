@@ -10,7 +10,6 @@ import (
 	"github.com/QTTQ/nano-master/godot"
 	"github.com/QTTQ/nano-master/transport"
 	"github.com/QTTQ/nano-master/world"
-	"github.com/coder/websocket"
 )
 
 func TestGodotSessionLoginMoveAndSnapshot(t *testing.T) {
@@ -45,20 +44,20 @@ func TestGodotSessionLoginMoveAndSnapshot(t *testing.T) {
 		handleSession(sessionCtx, ctx, conn, scene, content, party, sessions, instanceManager)
 	}))
 	defer server.Close()
-	conn, _, err := websocket.Dial(ctx, "ws"+server.URL[len("http"):], nil)
+	conn, _, err := transport.Dial(ctx, "ws"+server.URL[len("http"):], nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer conn.CloseNow()
 	login, _ := godot.Encode(godot.MessageLogin, godot.LoginCommand{PlayerID: "hero"})
-	if err := conn.Write(ctx, websocket.MessageText, login); err != nil {
+	if err := conn.Write(ctx, transport.MessageText, login); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := conn.Read(ctx); err != nil {
 		t.Fatal(err)
 	}
 	input, _ := godot.Encode(godot.MessageInput, godot.InputCommand{PlayerID: "hero", Sequence: 1, MoveX: 1})
-	if err := conn.Write(ctx, websocket.MessageText, input); err != nil {
+	if err := conn.Write(ctx, transport.MessageText, input); err != nil {
 		t.Fatal(err)
 	}
 	_, data, err := conn.Read(ctx)
@@ -73,7 +72,7 @@ func TestGodotSessionLoginMoveAndSnapshot(t *testing.T) {
 		t.Fatalf("snapshot = %#v", snapshot)
 	}
 	skill, _ := godot.Encode(godot.MessageSkill, godot.SkillCommand{PlayerID: "hero", Sequence: 2, TargetID: "slime", SkillID: "slash"})
-	if err := conn.Write(ctx, websocket.MessageText, skill); err != nil {
+	if err := conn.Write(ctx, transport.MessageText, skill); err != nil {
 		t.Fatal(err)
 	}
 	_, data, err = conn.Read(ctx)
@@ -99,7 +98,7 @@ func TestGodotSessionLoginMoveAndSnapshot(t *testing.T) {
 		t.Fatalf("drops = %#v", snapshot.Drops)
 	}
 	pickup, _ := godot.Encode(godot.MessagePickup, godot.PickupCommand{PlayerID: "hero", Sequence: 3, DropID: snapshot.Drops[0].ID})
-	if err := conn.Write(ctx, websocket.MessageText, pickup); err != nil {
+	if err := conn.Write(ctx, transport.MessageText, pickup); err != nil {
 		t.Fatal(err)
 	}
 	_, data, err = conn.Read(ctx)
@@ -113,7 +112,7 @@ func TestGodotSessionLoginMoveAndSnapshot(t *testing.T) {
 		t.Fatalf("snapshot = %#v", snapshot)
 	}
 	repeatedSkill, _ := godot.Encode(godot.MessageSkill, godot.SkillCommand{PlayerID: "hero", Sequence: 4, TargetID: "slime", SkillID: "slash"})
-	if err := conn.Write(ctx, websocket.MessageText, repeatedSkill); err != nil {
+	if err := conn.Write(ctx, transport.MessageText, repeatedSkill); err != nil {
 		t.Fatal(err)
 	}
 	_, data, err = conn.Read(ctx)
@@ -132,7 +131,7 @@ func TestGodotSessionLoginMoveAndSnapshot(t *testing.T) {
 		actor.SetHealth(55)
 	}
 	partyCommand, _ := godot.Encode(godot.MessageParty, godot.PartyCommand{PlayerID: "hero", Action: godot.PartyActionJoin})
-	if err := conn.Write(ctx, websocket.MessageText, partyCommand); err != nil {
+	if err := conn.Write(ctx, transport.MessageText, partyCommand); err != nil {
 		t.Fatal(err)
 	}
 	_, data, err = conn.Read(ctx)
@@ -147,7 +146,7 @@ func TestGodotSessionLoginMoveAndSnapshot(t *testing.T) {
 		t.Fatalf("party = %#v", partyState)
 	}
 	instanceCommand, _ := godot.Encode(godot.MessageInstance, godot.InstanceCommand{PlayerID: "hero", Sequence: 5, InstanceID: "cave-run"})
-	if err := conn.Write(ctx, websocket.MessageText, instanceCommand); err != nil {
+	if err := conn.Write(ctx, transport.MessageText, instanceCommand); err != nil {
 		t.Fatal(err)
 	}
 	_, data, err = conn.Read(ctx)
@@ -163,15 +162,15 @@ func TestGodotSessionLoginMoveAndSnapshot(t *testing.T) {
 	if snapshot.Health != 55 || snapshot.Resource != 19 || snapshot.Player != (godot.Position{X: 1, Y: 1}) {
 		t.Fatalf("instance transfer reset player state: %#v", snapshot)
 	}
-	if err := conn.Close(websocket.StatusNormalClosure, "reconnect"); err != nil {
+	if err := conn.Close(transport.StatusNormalClosure, "reconnect"); err != nil {
 		t.Fatal(err)
 	}
-	conn2, _, err := websocket.Dial(ctx, "ws"+server.URL[len("http"):], nil)
+	conn2, _, err := transport.Dial(ctx, "ws"+server.URL[len("http"):], nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer conn2.CloseNow()
-	if err := conn2.Write(ctx, websocket.MessageText, login); err != nil {
+	if err := conn2.Write(ctx, transport.MessageText, login); err != nil {
 		t.Fatal(err)
 	}
 	_, data, err = conn2.Read(ctx)
@@ -205,13 +204,13 @@ func TestGodotSessionReturnsHeartbeatAck(t *testing.T) {
 		handleSession(sessionContext, ctx, conn, scene, content, party, newSessionStore(), world.NewInstanceManager(content, 50*time.Millisecond))
 	}))
 	defer server.Close()
-	conn, _, err := websocket.Dial(ctx, "ws"+server.URL[len("http"):], nil)
+	conn, _, err := transport.Dial(ctx, "ws"+server.URL[len("http"):], nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer conn.CloseNow()
 	heartbeat, _ := godot.Encode(godot.MessageHeartbeat, godot.HeartbeatCommand{ClientTime: 42})
-	if err := conn.Write(ctx, websocket.MessageText, heartbeat); err != nil {
+	if err := conn.Write(ctx, transport.MessageText, heartbeat); err != nil {
 		t.Fatal(err)
 	}
 	_, data, err := conn.Read(ctx)
@@ -249,13 +248,13 @@ func TestGodotSessionPushesSnapshotsWhileClientIsIdle(t *testing.T) {
 
 	clientContext, clientCancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
 	defer clientCancel()
-	conn, _, err := websocket.Dial(clientContext, "ws"+server.URL[len("http"):], nil)
+	conn, _, err := transport.Dial(clientContext, "ws"+server.URL[len("http"):], nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer conn.CloseNow()
 	login, _ := godot.Encode(godot.MessageLogin, godot.LoginCommand{PlayerID: "idle-hero"})
-	if err := conn.Write(clientContext, websocket.MessageText, login); err != nil {
+	if err := conn.Write(clientContext, transport.MessageText, login); err != nil {
 		t.Fatal(err)
 	}
 	first := readSnapshot(t, clientContext, conn)
@@ -289,22 +288,22 @@ func TestGodotSessionDoesNotApplyDuplicateInputTwice(t *testing.T) {
 
 	clientContext, clientCancel := context.WithTimeout(context.Background(), time.Second)
 	defer clientCancel()
-	conn, _, err := websocket.Dial(clientContext, "ws"+server.URL[len("http"):], nil)
+	conn, _, err := transport.Dial(clientContext, "ws"+server.URL[len("http"):], nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer conn.CloseNow()
 	login, _ := godot.Encode(godot.MessageLogin, godot.LoginCommand{PlayerID: "hero"})
-	if err := conn.Write(clientContext, websocket.MessageText, login); err != nil {
+	if err := conn.Write(clientContext, transport.MessageText, login); err != nil {
 		t.Fatal(err)
 	}
 	readSnapshot(t, clientContext, conn)
 	input, _ := godot.Encode(godot.MessageInput, godot.InputCommand{PlayerID: "hero", Sequence: 1, MoveX: 1})
-	if err := conn.Write(clientContext, websocket.MessageText, input); err != nil {
+	if err := conn.Write(clientContext, transport.MessageText, input); err != nil {
 		t.Fatal(err)
 	}
 	first := readSnapshotWithSequence(t, clientContext, conn, 1)
-	if err := conn.Write(clientContext, websocket.MessageText, input); err != nil {
+	if err := conn.Write(clientContext, transport.MessageText, input); err != nil {
 		t.Fatal(err)
 	}
 	second := readSnapshotWithSequence(t, clientContext, conn, 1)
@@ -342,17 +341,17 @@ func TestGodotPartyMembersEnterSameInstanceScene(t *testing.T) {
 	defer second.CloseNow()
 
 	join, _ := godot.Encode(godot.MessageParty, godot.PartyCommand{PlayerID: "player-2", Action: godot.PartyActionJoin})
-	if err := second.Write(ctx, websocket.MessageText, join); err != nil {
+	if err := second.Write(ctx, transport.MessageText, join); err != nil {
 		t.Fatal(err)
 	}
 	readPartyState(t, ctx, second)
 	enterFirst, _ := godot.Encode(godot.MessageInstance, godot.InstanceCommand{PlayerID: "player-1", Sequence: 1, InstanceID: "cave-run"})
-	if err := first.Write(ctx, websocket.MessageText, enterFirst); err != nil {
+	if err := first.Write(ctx, transport.MessageText, enterFirst); err != nil {
 		t.Fatal(err)
 	}
 	firstSnapshot := readSnapshotWithSequence(t, ctx, first, 1)
 	enterSecond, _ := godot.Encode(godot.MessageInstance, godot.InstanceCommand{PlayerID: "player-2", Sequence: 1, InstanceID: "cave-run"})
-	if err := second.Write(ctx, websocket.MessageText, enterSecond); err != nil {
+	if err := second.Write(ctx, transport.MessageText, enterSecond); err != nil {
 		t.Fatal(err)
 	}
 	secondSnapshot := readSnapshotWithSequence(t, ctx, second, 1)
@@ -372,21 +371,21 @@ func TestGodotPartyMembersEnterSameInstanceScene(t *testing.T) {
 	}
 }
 
-func dialAndLogin(t *testing.T, ctx context.Context, serverURL, playerID string) *websocket.Conn {
+func dialAndLogin(t *testing.T, ctx context.Context, serverURL, playerID string) *transport.ClientConn {
 	t.Helper()
-	conn, _, err := websocket.Dial(ctx, "ws"+serverURL[len("http"):], nil)
+	conn, _, err := transport.Dial(ctx, "ws"+serverURL[len("http"):], nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	login, _ := godot.Encode(godot.MessageLogin, godot.LoginCommand{PlayerID: playerID})
-	if err := conn.Write(ctx, websocket.MessageText, login); err != nil {
+	if err := conn.Write(ctx, transport.MessageText, login); err != nil {
 		t.Fatal(err)
 	}
 	readSnapshot(t, ctx, conn)
 	return conn
 }
 
-func readPartyState(t *testing.T, ctx context.Context, conn *websocket.Conn) godot.PartyState {
+func readPartyState(t *testing.T, ctx context.Context, conn *transport.ClientConn) godot.PartyState {
 	t.Helper()
 	for {
 		_, data, err := conn.Read(ctx)
@@ -400,7 +399,7 @@ func readPartyState(t *testing.T, ctx context.Context, conn *websocket.Conn) god
 	}
 }
 
-func readSnapshotMatching(t *testing.T, ctx context.Context, conn *websocket.Conn, matches func(godot.StateSnapshot) bool) godot.StateSnapshot {
+func readSnapshotMatching(t *testing.T, ctx context.Context, conn *transport.ClientConn, matches func(godot.StateSnapshot) bool) godot.StateSnapshot {
 	t.Helper()
 	for {
 		snapshot := readSnapshot(t, ctx, conn)
@@ -410,7 +409,7 @@ func readSnapshotMatching(t *testing.T, ctx context.Context, conn *websocket.Con
 	}
 }
 
-func readSnapshot(t *testing.T, ctx context.Context, conn *websocket.Conn) godot.StateSnapshot {
+func readSnapshot(t *testing.T, ctx context.Context, conn *transport.ClientConn) godot.StateSnapshot {
 	t.Helper()
 	_, data, err := conn.Read(ctx)
 	if err != nil {
@@ -423,7 +422,7 @@ func readSnapshot(t *testing.T, ctx context.Context, conn *websocket.Conn) godot
 	return snapshot
 }
 
-func readSnapshotWithSequence(t *testing.T, ctx context.Context, conn *websocket.Conn, sequence uint64) godot.StateSnapshot {
+func readSnapshotWithSequence(t *testing.T, ctx context.Context, conn *transport.ClientConn, sequence uint64) godot.StateSnapshot {
 	t.Helper()
 	for {
 		snapshot := readSnapshot(t, ctx, conn)

@@ -11,8 +11,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-
-	"github.com/coder/websocket"
 )
 
 var (
@@ -566,14 +564,14 @@ func (a *connectionAdmission) release(ip string) {
 }
 
 type outboundMessage struct {
-	kind websocket.MessageType
+	kind MessageType
 	data []byte
 }
 
 // ManagedWebSocketConn 是带治理能力的 WebSocket 会话。
 // 业务只能通过 Read 和 Send 读写，出站数据会经过有界队列、写超时和慢连接保护。
 type ManagedWebSocketConn struct {
-	conn           *websocket.Conn
+	conn           *wsConn
 	config         WebSocketConfig
 	ctx            context.Context
 	cancel         context.CancelFunc
@@ -595,7 +593,7 @@ type ManagedWebSocketConn struct {
 	lastReadNanos  atomic.Int64
 }
 
-func newManagedWebSocketConn(parent context.Context, conn *websocket.Conn, ip string, config WebSocketConfig, admission *connectionAdmission, ipRate *tokenBucket, accountRates *keyedLimiter, breakerProbe bool) *ManagedWebSocketConn {
+func newManagedWebSocketConn(parent context.Context, conn *wsConn, ip string, config WebSocketConfig, admission *connectionAdmission, ipRate *tokenBucket, accountRates *keyedLimiter, breakerProbe bool) *ManagedWebSocketConn {
 	ctx, cancel := context.WithCancel(parent)
 	managed := &ManagedWebSocketConn{
 		conn:           conn,
@@ -623,7 +621,7 @@ func newManagedWebSocketConn(parent context.Context, conn *websocket.Conn, ip st
 
 // Read 读取并按连接、来源地址和账号身份执行消息限流。
 // 被限流的消息已经从网络读取，但不会进入业务路由，调用方可以继续读取下一条。
-func (c *ManagedWebSocketConn) Read(ctx context.Context) (websocket.MessageType, []byte, error) {
+func (c *ManagedWebSocketConn) Read(ctx context.Context) (MessageType, []byte, error) {
 	if c == nil || c.conn == nil {
 		return 0, nil, errors.New("managed websocket connection is required")
 	}
@@ -649,7 +647,7 @@ func (c *ManagedWebSocketConn) Read(ctx context.Context) (websocket.MessageType,
 }
 
 // Send 把消息放入有界出站队列，由独立写协程按超时策略发送。
-func (c *ManagedWebSocketConn) Send(ctx context.Context, kind websocket.MessageType, data []byte) error {
+func (c *ManagedWebSocketConn) Send(ctx context.Context, kind MessageType, data []byte) error {
 	if c == nil {
 		return errors.New("managed websocket connection is required")
 	}
@@ -675,7 +673,7 @@ func (c *ManagedWebSocketConn) Send(ctx context.Context, kind websocket.MessageT
 		metricInc(c.metrics, "transport_outbound_dropped_total")
 		metricInc(c.metrics, "transport_slow_clients_closed_total")
 		c.recordBreakerFailure()
-		_ = c.Close(websocket.StatusPolicyViolation, "slow client")
+		_ = c.Close(StatusPolicyViolation, "slow client")
 		return ErrOutboundQueueFull
 	default:
 		if c.config.SlowClientTimeout > 0 {
@@ -691,14 +689,14 @@ func (c *ManagedWebSocketConn) Send(ctx context.Context, kind websocket.MessageT
 				metricInc(c.metrics, "transport_outbound_dropped_total")
 				metricInc(c.metrics, "transport_slow_clients_closed_total")
 				c.recordBreakerFailure()
-				_ = c.Close(websocket.StatusPolicyViolation, "slow client")
+				_ = c.Close(StatusPolicyViolation, "slow client")
 				return ErrOutboundQueueFull
 			}
 		}
 		metricInc(c.metrics, "transport_outbound_dropped_total")
 		metricInc(c.metrics, "transport_slow_clients_closed_total")
 		c.recordBreakerFailure()
-		_ = c.Close(websocket.StatusPolicyViolation, "slow client")
+		_ = c.Close(StatusPolicyViolation, "slow client")
 		return ErrOutboundQueueFull
 	}
 }
@@ -740,7 +738,7 @@ func (c *ManagedWebSocketConn) Context() context.Context {
 }
 
 // Close 关闭会话、底层连接和出站写协程，并释放连接准入额度。
-func (c *ManagedWebSocketConn) Close(code websocket.StatusCode, reason string) error {
+func (c *ManagedWebSocketConn) Close(code StatusCode, reason string) error {
 	if c == nil {
 		return nil
 	}
@@ -769,17 +767,18 @@ func (c *ManagedWebSocketConn) writeLoop() {
 			started := time.Now()
 			ctx, cancel := context.WithTimeout(c.ctx, c.config.WriteTimeout)
 			err := c.conn.Write(ctx, message.kind, message.data)
-			writeContextErr := ctx.Err()
 			cancel()
 			metricObserve(c.metrics, "transport_write_latency_seconds", time.Since(started).Seconds())
 			if err != nil {
-				if errors.Is(writeContextErr, context.DeadlineExceeded) {
+				// 以写调用返回的错误归类：写超时与普通写失败要分开计数，
+				// 前者是慢客户端，后者是对端断开或协议错误。
+				if errors.Is(err, context.DeadlineExceeded) {
 					metricInc(c.metrics, "transport_write_timeout_total")
 				} else {
 					metricInc(c.metrics, "transport_write_errors_total")
 				}
 				c.recordBreakerFailure()
-				_ = c.Close(websocket.StatusPolicyViolation, "write failed")
+				_ = c.Close(StatusPolicyViolation, "write failed")
 				return
 			}
 			metricInc(c.metrics, "transport_messages_sent_total")
@@ -809,7 +808,7 @@ func (c *ManagedWebSocketConn) idleLoop() {
 				continue
 			}
 			metricInc(c.metrics, "transport_idle_timeout_total")
-			_ = c.Close(websocket.StatusGoingAway, "idle timeout")
+			_ = c.Close(StatusGoingAway, "idle timeout")
 			return
 		}
 	}
@@ -839,6 +838,7 @@ func NewManagedWebSocketHandler(config WebSocketConfig, handler ManagedWebSocket
 	admission := newConnectionAdmission(config)
 	ipLimiters := newKeyedLimiter(config.IPMessagesPerSecond, config.IPMessageBurst, config.RateLimitKeyCapacity)
 	accountLimiters := newKeyedLimiter(config.AccountMessagesPerSecond, config.AccountMessageBurst, config.RateLimitKeyCapacity)
+	upgrader := newWSUpgrader(config.OriginPatterns)
 	return func(writer http.ResponseWriter, request *http.Request) {
 		ip := remoteIP(request.RemoteAddr)
 		if config.Admission != nil {
@@ -866,14 +866,14 @@ func NewManagedWebSocketHandler(config WebSocketConfig, handler ManagedWebSocket
 			http.Error(writer, err.Error(), status)
 			return
 		}
-		conn, err := websocket.Accept(writer, request, &websocket.AcceptOptions{OriginPatterns: config.OriginPatterns})
+		conn, err := upgrader.Upgrade(writer, request)
 		if err != nil {
 			admission.release(ip)
 			return
 		}
 		conn.SetReadLimit(config.MaxMessageBytes)
 		managed := newManagedWebSocketConn(request.Context(), conn, ip, config, admission, ipLimitersFor(ipLimiters, ip), accountLimiters, breakerProbe)
-		defer managed.Close(websocket.StatusNormalClosure, "session closed")
+		defer managed.Close(StatusNormalClosure, "session closed")
 		if handler != nil {
 			handler(managed.Context(), managed)
 		}

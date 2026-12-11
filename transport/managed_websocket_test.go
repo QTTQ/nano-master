@@ -13,7 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/coder/websocket"
 )
 
 func TestManagedWebSocketHandlerRejectsConnectionWhenLimitReached(t *testing.T) {
@@ -26,7 +25,7 @@ func TestManagedWebSocketHandlerRejectsConnectionWhenLimitReached(t *testing.T) 
 	}))
 	defer server.Close()
 
-	first, _, err := websocket.Dial(context.Background(), "ws"+server.URL[len("http"):], nil)
+	first, _, err := Dial(context.Background(), "ws"+server.URL[len("http"):], nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +36,7 @@ func TestManagedWebSocketHandlerRejectsConnectionWhenLimitReached(t *testing.T) 
 		t.Fatal("managed websocket handler did not start")
 	}
 
-	if _, _, err := websocket.Dial(context.Background(), "ws"+server.URL[len("http"):], nil); err == nil {
+	if _, _, err := Dial(context.Background(), "ws"+server.URL[len("http"):], nil); err == nil {
 		t.Fatal("expected second connection to be rejected")
 	}
 }
@@ -52,13 +51,13 @@ func TestManagedWebSocketHandlerRejectsSecondConnectionFromSameIP(t *testing.T) 
 	}))
 	defer server.Close()
 
-	first, _, err := websocket.Dial(context.Background(), "ws"+server.URL[len("http"):], nil)
+	first, _, err := Dial(context.Background(), "ws"+server.URL[len("http"):], nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer first.CloseNow()
 	<-started
-	if _, _, err := websocket.Dial(context.Background(), "ws"+server.URL[len("http"):], nil); err == nil {
+	if _, _, err := Dial(context.Background(), "ws"+server.URL[len("http"):], nil); err == nil {
 		t.Fatal("expected same-IP connection to be rejected")
 	}
 }
@@ -75,7 +74,7 @@ func TestManagedWebSocketConnectionClosesAfterIdleTimeout(t *testing.T) {
 	}))
 	defer server.Close()
 
-	conn, _, err := websocket.Dial(context.Background(), "ws"+server.URL[len("http"):], nil)
+	conn, _, err := Dial(context.Background(), "ws"+server.URL[len("http"):], nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,13 +105,13 @@ func TestManagedWebSocketConnectionAppliesConnectionAndAccountRateLimits(t *test
 	}))
 	defer server.Close()
 
-	conn, _, err := websocket.Dial(context.Background(), "ws"+server.URL[len("http"):], nil)
+	conn, _, err := Dial(context.Background(), "ws"+server.URL[len("http"):], nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer conn.CloseNow()
 	for i := 0; i < 2; i++ {
-		if err := conn.Write(context.Background(), websocket.MessageText, []byte("input")); err != nil {
+		if err := conn.Write(context.Background(), MessageText, []byte("input")); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -140,18 +139,18 @@ func TestManagedWebSocketConnectionSharesAccountRateLimitAcrossConnections(t *te
 	}))
 	defer server.Close()
 
-	first, _, err := websocket.Dial(context.Background(), "ws"+server.URL[len("http"):], nil)
+	first, _, err := Dial(context.Background(), "ws"+server.URL[len("http"):], nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer first.CloseNow()
-	second, _, err := websocket.Dial(context.Background(), "ws"+server.URL[len("http"):], nil)
+	second, _, err := Dial(context.Background(), "ws"+server.URL[len("http"):], nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer second.CloseNow()
-	for _, conn := range []*websocket.Conn{first, second} {
-		if err := conn.Write(context.Background(), websocket.MessageText, []byte("input")); err != nil {
+	for _, conn := range []*ClientConn{first, second} {
+		if err := conn.Write(context.Background(), MessageText, []byte("input")); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -188,7 +187,7 @@ func TestManagedWebSocketConnectionRecordsOutboundBackpressureAndWriteTimeout(t 
 	}, func(ctx context.Context, conn *ManagedWebSocketConn) {
 		payload := bytes.Repeat([]byte("x"), 4*1024*1024)
 		for i := 0; i < maxSends; i++ {
-			if err := conn.Send(ctx, websocket.MessageText, payload); err != nil {
+			if err := conn.Send(ctx, MessageText, payload); err != nil {
 				return
 			}
 		}
@@ -196,7 +195,7 @@ func TestManagedWebSocketConnectionRecordsOutboundBackpressureAndWriteTimeout(t 
 	}))
 	defer server.Close()
 
-	conn, _, err := websocket.Dial(context.Background(), "ws"+server.URL[len("http"):], nil)
+	conn, _, err := Dial(context.Background(), "ws"+server.URL[len("http"):], nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +230,7 @@ func TestManagedWebSocketConnectionDropsWhenOutboundQueueStaysFull(t *testing.T)
 	}, func(ctx context.Context, conn *ManagedWebSocketConn) {
 		payload := bytes.Repeat([]byte("x"), 2*1024*1024)
 		for i := 0; i < maxSends; i++ {
-			if err := conn.Send(ctx, websocket.MessageText, payload); err != nil {
+			if err := conn.Send(ctx, MessageText, payload); err != nil {
 				return
 			}
 		}
@@ -239,7 +238,7 @@ func TestManagedWebSocketConnectionDropsWhenOutboundQueueStaysFull(t *testing.T)
 	}))
 	defer server.Close()
 
-	conn, _, err := websocket.Dial(context.Background(), "ws"+server.URL[len("http"):], nil)
+	conn, _, err := Dial(context.Background(), "ws"+server.URL[len("http"):], nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -299,7 +298,7 @@ func TestCircuitBreakerProbeConnectionDoesNotRemainHalfOpen(t *testing.T) {
 	}))
 	defer server.Close()
 
-	probe, _, err := websocket.Dial(context.Background(), "ws"+server.URL[len("http"):], nil)
+	probe, _, err := Dial(context.Background(), "ws"+server.URL[len("http"):], nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -308,11 +307,11 @@ func TestCircuitBreakerProbeConnectionDoesNotRemainHalfOpen(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("probe connection did not start")
 	}
-	_ = probe.Close(websocket.StatusNormalClosure, "probe finished")
+	_ = probe.Close(StatusNormalClosure, "probe finished")
 
 	deadline := time.Now().Add(time.Second)
 	for time.Now().Before(deadline) {
-		connection, _, dialErr := websocket.Dial(context.Background(), "ws"+server.URL[len("http"):], nil)
+		connection, _, dialErr := Dial(context.Background(), "ws"+server.URL[len("http"):], nil)
 		if dialErr == nil {
 			_ = connection.CloseNow()
 			return
@@ -336,7 +335,7 @@ func TestManagedWebSocketHandlerRunsConnectionAdmissionBeforeUpgrade(t *testing.
 	}))
 	defer server.Close()
 
-	if _, _, err := websocket.Dial(context.Background(), "ws"+server.URL[len("http"):], nil); err == nil {
+	if _, _, err := Dial(context.Background(), "ws"+server.URL[len("http"):], nil); err == nil {
 		t.Fatal("expected connection admission rejection")
 	}
 	if !called.Load() {
@@ -358,7 +357,7 @@ func TestManagedWebSocketHandlerAllowsConfiguredBrowserOrigin(t *testing.T) {
 	defer server.Close()
 
 	origin := http.Header{"Origin": []string{"http://example.com"}}
-	conn, _, err := websocket.Dial(context.Background(), "ws"+server.URL[len("http"):], &websocket.DialOptions{HTTPHeader: origin})
+	conn, _, err := Dial(context.Background(), "ws"+server.URL[len("http"):], origin)
 	if err != nil {
 		t.Fatalf("configured browser origin should connect: %v", err)
 	}

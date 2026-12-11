@@ -19,7 +19,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/coder/websocket"
+	"github.com/QTTQ/nano-master/transport"
 )
 
 var (
@@ -30,13 +30,13 @@ var (
 )
 
 type stats struct {
-	connected     atomic.Int64
-	disconnected  atomic.Int64
-	actionsSent   atomic.Int64
-	actionsRcvd   atomic.Int64
-	latencyTotal  atomic.Int64
-	latencyCount  atomic.Int64
-	errors        atomic.Int64
+	connected    atomic.Int64
+	disconnected atomic.Int64
+	actionsSent  atomic.Int64
+	actionsRcvd  atomic.Int64
+	latencyTotal atomic.Int64
+	latencyCount atomic.Int64
+	errors       atomic.Int64
 }
 
 func (s *stats) avgLatency() time.Duration {
@@ -108,7 +108,7 @@ func runPlayer(ctx context.Context, id int, serverAddr string, interval time.Dur
 	}
 	u.RawQuery = fmt.Sprintf("token=p_loadtest_%d", id)
 
-	conn, _, err := websocket.Dial(ctx, u.String(), nil)
+	conn, _, err := transport.Dial(ctx, u.String(), nil)
 	if err != nil {
 		log.Printf("[player-%d] connect: %v", id, err)
 		s.errors.Add(1)
@@ -147,7 +147,7 @@ func runPlayer(ctx context.Context, id int, serverAddr string, interval time.Dur
 
 		action := randomAction(id)
 		sendStart := time.Now()
-		err := conn.Write(ctx, websocket.MessageText, action)
+		err := conn.Write(ctx, transport.MessageText, action)
 		if err != nil {
 			s.errors.Add(1)
 			return

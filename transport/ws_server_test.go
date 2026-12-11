@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/coder/websocket"
 )
 
 func TestWSServerUsesPrivateServeMux(t *testing.T) {
@@ -30,7 +29,7 @@ func TestWSServerStopClosesActiveWebSocketAndWaitsForHandler(t *testing.T) {
 	if err := server.Start(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	conn, _, err := websocket.Dial(context.Background(), "ws://"+address+"/ws", nil)
+	conn, _, err := Dial(context.Background(), "ws://"+address+"/ws", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +58,7 @@ func TestWSServerCanRestartAfterStop(t *testing.T) {
 		if err := server.Start(context.Background()); err != nil {
 			t.Fatalf("start cycle %d: %v", cycle, err)
 		}
-		conn, _, err := websocket.Dial(context.Background(), "ws://"+address+"/ws", nil)
+		conn, _, err := Dial(context.Background(), "ws://"+address+"/ws", nil)
 		if err != nil {
 			t.Fatalf("dial cycle %d: %v", cycle, err)
 		}
@@ -102,7 +101,7 @@ func TestWSServerStopTimeoutKeepsLifecycleClosedUntilHandlerExits(t *testing.T) 
 	if err := server.Start(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	conn, _, err := websocket.Dial(context.Background(), "ws://"+address+"/ws", nil)
+	conn, _, err := Dial(context.Background(), "ws://"+address+"/ws", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

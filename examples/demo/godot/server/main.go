@@ -15,7 +15,6 @@ import (
 	"github.com/QTTQ/nano-master/godot"
 	"github.com/QTTQ/nano-master/transport"
 	"github.com/QTTQ/nano-master/world"
-	"github.com/coder/websocket"
 )
 
 //go:embed content.json
@@ -270,14 +269,14 @@ type sessionWriter struct {
 }
 
 type sessionTransport interface {
-	Read(context.Context) (websocket.MessageType, []byte, error)
-	Send(context.Context, websocket.MessageType, []byte) error
+	Read(context.Context) (transport.MessageType, []byte, error)
+	Send(context.Context, transport.MessageType, []byte) error
 }
 
 func (w *sessionWriter) write(ctx context.Context, data []byte) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return w.conn.Send(ctx, websocket.MessageText, data)
+	return w.conn.Send(ctx, transport.MessageText, data)
 }
 
 func pushSessionSnapshots(ctx context.Context, writer *sessionWriter, state *playerSession, playerID string, generation uint64) {
